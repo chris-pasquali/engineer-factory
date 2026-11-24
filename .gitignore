@@ -1,0 +1,42 @@
+# Binaries
+/bin/
+/dist/
+/factory-api
+/factory-worker
+/factory
+/factory-spike
+*.exe
+*.test
+*.out
+
+# Go
+vendor/
+coverage.out
+coverage.html
+
+# Env / secrets
+.env
+.env.local
+*.pem
+*.key
+secrets/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Node (future MCP/dashboard)
+node_modules/
+.next/
+
+# Spike / runtime artifacts
+.tmp/
+artifacts/
+*.log
+
+# Local data volumes
+data/
+postgres-data/
+minio-data/

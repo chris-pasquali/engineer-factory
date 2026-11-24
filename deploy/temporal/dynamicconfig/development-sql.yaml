@@ -1,0 +1,7 @@
+# Temporal dynamic config for local auto-setup (SQL).
+limit.maxIDLength:
+  - value: 255
+    constraints: {}
+system.forceSearchAttributesCacheRefreshOnRead:
+  - value: true
+    constraints: {}

@@ -1,0 +1,37 @@
+name: ci
+
+on:
+  push:
+    branches: [main, m0-m1-skeleton]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22.x"
+      - name: tidy
+        run: go mod tidy
+      - name: vet
+        run: go vet ./...
+      - name: fmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: test
+        run: go test ./... -count=1
+      - name: build
+        run: |
+          go build -o /tmp/factory-api ./cmd/factory-api
+          go build -o /tmp/factory-worker ./cmd/factory-worker
+          go build -o /tmp/factory ./cmd/factory
+          go build -o /tmp/factory-spike ./cmd/factory-spike
+      - name: spike mock
+        run: SPIKE_MODE=mock make spike
