@@ -96,3 +96,22 @@ func TestNoMergeEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestKillSwitchRequiresReason(t *testing.T) {
+	mem := store.NewMemory()
+	srv := api.NewServer(mem, &orchestrator.MemoryStarter{}, "t", "s")
+	req := httptest.NewRequest(http.MethodPost, "/v1/controls/kill", bytes.NewReader([]byte(`{"scope":"global"}`)))
+	req.Header.Set("Authorization", "Bearer t")
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("missing reason: %d", rr.Code)
+	}
+	req = httptest.NewRequest(http.MethodPost, "/v1/controls/kill", bytes.NewReader([]byte(`{"scope":"global","reason":"stop spend"}`)))
+	req.Header.Set("Authorization", "Bearer t")
+	rr = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("kill: %d %s", rr.Code, rr.Body.String())
+	}
+}

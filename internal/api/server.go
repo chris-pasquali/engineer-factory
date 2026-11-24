@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chris-pasquali/engineer-factory/internal/auth"
@@ -24,6 +25,8 @@ type Server struct {
 	Notifier      *notify.Service
 	Mux           *http.ServeMux
 	GitHubHandler http.Handler
+	kills         map[string]string
+	killMu        sync.Mutex
 }
 
 func NewServer(st store.TaskRepository, starter orchestrator.WorkflowStarter, adminToken, webhookSecret string) *Server {
@@ -55,6 +58,44 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/v1/tasks/", s.handleTaskSubroutes)
 	s.Mux.HandleFunc("/v1/inbox", s.handleInbox)
 	s.Mux.HandleFunc("/v1/gates/", s.handleGates)
+	s.Mux.HandleFunc("/v1/controls/kill", s.handleKill)
+}
+
+func (s *Server) handleKill(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		s.killMu.Lock()
+		defer s.killMu.Unlock()
+		if s.kills == nil {
+			s.kills = map[string]string{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"kills": s.kills})
+	case http.MethodPost:
+		var body struct {
+			Scope  string `json:"scope"`
+			Reason string `json:"reason"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			return
+		}
+		if strings.TrimSpace(body.Reason) == "" {
+			http.Error(w, `{"error":"reason required"}`, http.StatusBadRequest)
+			return
+		}
+		if body.Scope == "" {
+			body.Scope = "global"
+		}
+		s.killMu.Lock()
+		if s.kills == nil {
+			s.kills = map[string]string{}
+		}
+		s.kills[body.Scope] = body.Reason
+		s.killMu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]string{"scope": body.Scope, "status": "stopped"})
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

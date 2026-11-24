@@ -15,7 +15,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M4** Orchestration | One Temporal workflow per task, gates, SLAs, open PR | Merged |
 | **M5** Router | Difficulty, tiers, escalation, virtual-key budgets | Merged |
 | **M6** Verification | Sandbox checks, scanners, fixer loop, PR findings | Merged |
-| **M7** Notifications | Email and Telegram for gates, budget, and reminders | This branch |
+| **M7** Notifications | Email and Telegram for gates, budget, and reminders | Merged |
+| **M8** Dashboard | Tasks, gates, cost, routing, workflow review | This branch |
 
 ## Quick start
 
@@ -148,6 +149,12 @@ Email is the always-on channel when `FACTORY_SMTP_HOST`, `FACTORY_SMTP_FROM`, an
 Messages are redacted (cloud keys, `ghp_` tokens, bearer tokens, private keys) before send. The SMTP password and the bot token are not copied into the body. The same task and signal is deduped for an hour. More than 10 sends in a minute are dropped. Answering a gate acknowledges that signal. Links include the task id for MCP.
 
 No SMTP server or Telegram bot is configured in CI, so delivery is **not** verified. Tests use an in-memory sender and `httptest`.
+
+## M8 — dashboard
+
+Next.js app in `services/dashboard`. Sample pages cover overview (NeedsHuman), tasks, approvals (`pr_review`, `plan_approval`, `ask_human`), usage, providers, routing/budgets, and workflows. Sign-in stores the existing factory bearer token in the tab. Workflows must keep `pr_review`, cannot contain a merge step, and custom steps are container images. Activation is propose, then a second acknowledgement. The kill switch posts `/v1/controls/kill` and does not merge.
+
+`npm test` covers the workflow rules, the merge refusal, and the authenticated post helper. The UI screenshots in the pull request are of the sample data. Sign-in stores the factory bearer token for the tab. Approve, answer, and kill-switch actions POST through `/api/factory` to `FACTORY_API_URL`. That URL, Langfuse, and a live operator session were **not** required for the tests.
 
 ## M0 spike
 
