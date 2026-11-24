@@ -8,14 +8,15 @@ import (
 type TaskStatus string
 
 const (
-	TaskReceived   TaskStatus = "received"
-	TaskTriaged    TaskStatus = "triaged"
-	TaskQueued     TaskStatus = "queued"
-	TaskRunning    TaskStatus = "running"
-	TaskSucceeded  TaskStatus = "succeeded"
-	TaskNeedsHuman TaskStatus = "needs_human"
-	TaskFailed     TaskStatus = "failed"
-	TaskCancelled  TaskStatus = "cancelled"
+	TaskReceived       TaskStatus = "received"
+	TaskTriaged        TaskStatus = "triaged"
+	TaskQueued         TaskStatus = "queued"
+	TaskRunning        TaskStatus = "running"
+	TaskSucceeded      TaskStatus = "succeeded"
+	TaskAwaitingReview TaskStatus = "awaiting_review"
+	TaskNeedsHuman     TaskStatus = "needs_human"
+	TaskFailed         TaskStatus = "failed"
+	TaskCancelled      TaskStatus = "cancelled"
 )
 
 // Task is a unit of requested work.

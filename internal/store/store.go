@@ -215,6 +215,17 @@ func (s *Store) FindTaskByRepoExternalRef(ctx context.Context, repoID, externalR
 	return scanTask(row)
 }
 
+func (s *Store) SetPullRequest(ctx context.Context, id, url string) error {
+	tag, err := s.pool.Exec(ctx, `UPDATE task SET pr_url=$2, updated_at=$3 WHERE id=$1`, id, url, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) UpdateTaskStatus(ctx context.Context, id string, status domain.TaskStatus) error {
 	_, err := s.pool.Exec(ctx, `UPDATE task SET status=$2, updated_at=now() WHERE id=$1`, id, status)
 	if err != nil {

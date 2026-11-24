@@ -191,6 +191,18 @@ func (m *Memory) FindTaskByRepoExternalRef(_ context.Context, repoID, externalRe
 	return nil, ErrNotFound
 }
 
+func (m *Memory) SetPullRequest(_ context.Context, id, url string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tasks[id]
+	if !ok {
+		return ErrNotFound
+	}
+	t.PRURL = &url
+	t.UpdatedAt = time.Now().UTC()
+	return nil
+}
+
 func (m *Memory) UpdateTaskStatus(_ context.Context, id string, status domain.TaskStatus) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
