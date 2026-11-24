@@ -17,7 +17,7 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M6** Verification | Sandbox checks, scanners, fixer loop, PR findings | Merged |
 | **M7** Notifications | Email and Telegram for gates, budget, and reminders | Merged |
 | **M8** Dashboard | Tasks, gates, cost, routing, workflow review | Merged |
-| **M9** Ops | Backups, retention, persistent kill switch, exit bar | This branch |
+| **M9** Ops | Backups, retention, persistent kill switch, exit bar | Merged |
 
 ## Quick start
 
