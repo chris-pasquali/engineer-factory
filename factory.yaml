@@ -1,0 +1,48 @@
+# Factory control-plane settings (not target-repo config).
+# Target repos get their own factory.yaml later via `factory repo init`.
+
+factory:
+  version: 1
+  name: engineer-factory
+  operator_email: chris@example.com
+
+api:
+  addr: ":8080"
+  # Single-admin API token is set via FACTORY_ADMIN_TOKEN (hashed at rest).
+
+database:
+  url_env: FACTORY_DATABASE_URL
+
+temporal:
+  host_env: FACTORY_TEMPORAL_HOST
+  namespace: default
+  task_queue: factory-task
+
+gateway:
+  # LiteLLM behind our interface
+  base_url_env: SPIKE_GATEWAY_URL
+  master_key_env: LITELLM_MASTER_KEY
+
+storage:
+  kind: minio
+  endpoint_env: MINIO_ENDPOINT
+  bucket: factory-artifacts
+
+defaults:
+  # Never auto-merge. Human review required.
+  merge: never
+  classification: confidential
+  concurrency:
+    max_running_per_repo: 3
+    max_open_factory_prs: 10
+  transcript_retention_days: 30
+  budget:
+    default_per_task_cap_usd: null  # no default; set per task
+
+notifications:
+  email: always
+  telegram: optional
+
+features:
+  cursor_cloud: false  # opt-in per repo only
+  fan_out: false       # Phase 2

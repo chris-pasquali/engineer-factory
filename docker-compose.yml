@@ -1,0 +1,122 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-factory}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-factory}
+      POSTGRES_DB: ${POSTGRES_DB:-factory}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-factory}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-factoryminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-factoryminio}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      sleep 3;
+      mc alias set local http://minio:9000 $${MINIO_ROOT_USER:-factoryminio} $${MINIO_ROOT_PASSWORD:-factoryminio} &&
+      mc mb --ignore-existing local/$${MINIO_BUCKET:-factory-artifacts}
+      "
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-factoryminio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-factoryminio}
+      MINIO_BUCKET: ${MINIO_BUCKET:-factory-artifacts}
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-litellm-master-dev}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    ports:
+      - "${LITELLM_PORT:-4000}:4000"
+    volumes:
+      - ./deploy/litellm/config.yaml:/app/config.yaml:ro
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: ${POSTGRES_USER:-factory}
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-factory}
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./deploy/temporal/dynamicconfig:/etc/temporal/config/dynamicconfig
+
+  temporal-ui:
+    image: temporalio/ui:2.31.2
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8088:8080"
+    depends_on:
+      - temporal
+
+  # Control plane (optional in compose; local `make run-api` / `make run-worker` also fine)
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    environment:
+      FACTORY_API_ADDR: ":8080"
+      FACTORY_ADMIN_TOKEN: ${FACTORY_ADMIN_TOKEN:-dev-admin-token-change-me}
+      FACTORY_DATABASE_URL: postgres://factory:factory@postgres:5432/factory?sslmode=disable
+      FACTORY_TEMPORAL_HOST: temporal:7233
+      FACTORY_TEMPORAL_NAMESPACE: default
+      FACTORY_TASK_QUEUE: factory-task
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    profiles: ["full"]
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.worker
+    environment:
+      FACTORY_DATABASE_URL: postgres://factory:factory@postgres:5432/factory?sslmode=disable
+      FACTORY_TEMPORAL_HOST: temporal:7233
+      FACTORY_TEMPORAL_NAMESPACE: default
+      FACTORY_TASK_QUEUE: factory-task
+    depends_on:
+      postgres:
+        condition: service_healthy
+      temporal:
+        condition: service_started
+    profiles: ["full"]
+
+volumes:
+  postgres-data:
+  minio-data:

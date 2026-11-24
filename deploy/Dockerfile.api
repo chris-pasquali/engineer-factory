@@ -1,0 +1,14 @@
+FROM golang:1.22-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -o /out/factory-api ./cmd/factory-api
+
+FROM gcr.io/distroless/static-debian12
+COPY --from=build /out/factory-api /factory-api
+COPY migrations /migrations
+ENV FACTORY_MIGRATIONS_DIR=/migrations
+EXPOSE 8080
+USER nonroot:nonroot
+ENTRYPOINT ["/factory-api"]
