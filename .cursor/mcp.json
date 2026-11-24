@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "factory": {
+      "command": "node",
+      "args": ["services/mcp-server/dist/index.js"],
+      "env": {
+        "FACTORY_URL": "http://127.0.0.1:8080",
+        "FACTORY_TOKEN": "${FACTORY_TOKEN}"
+      }
+    }
+  }
+}

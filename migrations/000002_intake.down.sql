@@ -1,0 +1,7 @@
+DROP TABLE IF EXISTS webhook_delivery;
+DROP TABLE IF EXISTS gate;
+DROP INDEX IF EXISTS repo_full_name_uidx;
+ALTER TABLE task DROP COLUMN IF EXISTS source;
+ALTER TABLE task DROP COLUMN IF EXISTS base_branch;
+ALTER TABLE task DROP COLUMN IF EXISTS requester;
+ALTER TABLE repo DROP COLUMN IF EXISTS default_branch;

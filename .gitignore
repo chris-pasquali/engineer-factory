@@ -27,8 +27,9 @@ secrets/
 *.swp
 .DS_Store
 
-# Node (future MCP/dashboard)
+# Node (MCP/dashboard)
 node_modules/
+services/mcp-server/dist/
 .next/
 
 # Spike / runtime artifacts

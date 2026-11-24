@@ -1,0 +1,6 @@
+{
+  "X-GitHub-Event": "issues",
+  "X-GitHub-Delivery": "delivery-issues_labeled_factory",
+  "X-Hub-Signature-256": "sha256=ea86de4addf021adefc76412e6bf2832dee7650a0105f139024dd2d8e1fc6aa8",
+  "Content-Type": "application/json"
+}
