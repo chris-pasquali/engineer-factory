@@ -1,28 +1,35 @@
 package orchestrator
 
 import (
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
+	"github.com/chris-pasquali/engineer-factory/internal/router"
 )
 
 // TaskWorkflowInput starts one durable workflow for one task.
 type TaskWorkflowInput struct {
-	TaskID    string
-	Repo      string
-	Owner     string
-	RepoName  string
-	Workflow  string
-	Base      string
-	Head      string
-	Mode      string
-	Files     []string
-	BusyFiles []string
-	Running   int
-	OpenPRs   int
+	TaskID         string
+	Repo           string
+	Owner          string
+	RepoName       string
+	Workflow       string
+	Base           string
+	Head           string
+	Mode           string
+	Files          []string
+	BusyFiles      []string
+	Running        int
+	OpenPRs        int
+	Title          string
+	Body           string
+	Classification string
+	BudgetCapUSD   float64
+	Labels         []string
 }
 
 // TaskWorkflowResult is the terminal view. Merged is always false.
@@ -69,11 +76,30 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 	if err := workflow.ExecuteActivity(ctx, a.TransitionTask, in.TaskID, domain.TaskTriaged).Get(ctx, nil); err != nil {
 		return res, err
 	}
-	var risk string
-	if err := workflow.ExecuteActivity(ctx, a.Classify, in.TaskID).Get(ctx, &risk); err != nil {
+	var decision router.Decision
+	if err := workflow.ExecuteActivity(ctx, a.Route, router.Request{
+		TaskID: in.TaskID, Title: in.Title, Body: in.Body, Repo: in.Repo,
+		Classification: in.Classification, Labels: in.Labels, Paths: in.Files,
+		BudgetCapUSD: in.BudgetCapUSD, Role: "implementer",
+	}).Get(ctx, &decision); err != nil {
 		return res, err
 	}
-	logger.Info("classified", "task", in.TaskID, "risk", risk)
+	logger.Info("routed", "task", in.TaskID, "tier", decision.Tier, "rule", decision.Rule)
+	if decision.Rejected {
+		if strings.Contains(decision.Reason, "cap") || strings.Contains(decision.Reason, "budget") {
+			out, stop, err := budgetGate(ctx, a, cancelCh, in.TaskID, decision.Reason, &res)
+			if err != nil || stop {
+				return out, err
+			}
+		}
+		return needsHuman(ctx, a, in.TaskID, decision.Reason, &res)
+	}
+	if decision.Workflow != "" && (in.Workflow == "" || in.Workflow == "standard") {
+		in.Workflow = decision.Workflow
+	}
+	if decision.NeedsPlan && in.Workflow == "standard" {
+		in.Workflow = "plan-then-execute"
+	}
 
 	tpl, err := LoadTemplate(in.Workflow)
 	if err != nil {
@@ -111,19 +137,42 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 		return res, err
 	}
 
-	impl, err := runRole(ctx, a.Implement, RunInput{TaskID: in.TaskID, Role: "implementer", Mode: in.Mode, Files: in.Files})
-	if err != nil {
-		_ = workflow.ExecuteActivity(ctx, a.Escalate, EscalateInput{TaskID: in.TaskID, Reason: err.Error()}).Get(ctx, nil)
-		res.Notified = append(res.Notified, "escalate")
-		return needsHuman(ctx, a, in.TaskID, "implement stuck: "+err.Error(), &res)
-	}
-	if impl.BudgetExceeded {
-		dec, why := waitGate(ctx, cancelCh, in.TaskID, "budget", GateSLA, &res)
-		if why == "cancelled" {
-			return finish(ctx, a, in.TaskID, domain.TaskCancelled, "cancelled")
+	rung := decision.Tier
+	var impl RunOutput
+	for attempt := 0; attempt < 4; attempt++ {
+		mode := in.Mode
+		if attempt > 0 {
+			mode = ""
 		}
-		if why != "" || dec.Decision != "approved" {
-			return needsHuman(ctx, a, in.TaskID, "budget: "+whyOr(why, dec.Decision), &res)
+		impl, err = runRole(ctx, a.Implement, RunInput{TaskID: in.TaskID, Role: "implementer", Mode: mode, Files: in.Files, Tier: rung})
+		if err != nil {
+			_ = workflow.ExecuteActivity(ctx, a.Escalate, EscalateInput{TaskID: in.TaskID, Reason: err.Error()}).Get(ctx, nil)
+			res.Notified = append(res.Notified, "escalate")
+			return needsHuman(ctx, a, in.TaskID, "implement stuck: "+err.Error(), &res)
+		}
+		if impl.BudgetExceeded {
+			out, stop, err := budgetGate(ctx, a, cancelCh, in.TaskID, impl.Summary, &res)
+			if err != nil || stop {
+				return out, err
+			}
+			impl.OK = true
+			break
+		}
+		if impl.OK {
+			break
+		}
+		if impl.NeedsInput {
+			break
+		}
+		next, human := router.Climb(decision.Ladder, rung)
+		_ = workflow.ExecuteActivity(ctx, a.Escalate, EscalateInput{TaskID: in.TaskID, Reason: impl.Summary + " → " + next}).Get(ctx, nil)
+		res.Notified = append(res.Notified, "escalate")
+		if human {
+			return needsHuman(ctx, a, in.TaskID, "escalated to human from "+rung, &res)
+		}
+		rung = next
+		if attempt == 3 {
+			return needsHuman(ctx, a, in.TaskID, "implement failed after ladder", &res)
 		}
 	}
 	if impl.NeedsInput {
@@ -135,15 +184,6 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 			return needsHuman(ctx, a, in.TaskID, "ask_human: "+whyOr(why, dec.Decision), &res)
 		}
 	}
-	if !impl.OK {
-		_ = workflow.ExecuteActivity(ctx, a.Escalate, EscalateInput{TaskID: in.TaskID, Reason: impl.Summary}).Get(ctx, nil)
-		res.Notified = append(res.Notified, "escalate")
-		impl, err = runRole(ctx, a.Implement, RunInput{TaskID: in.TaskID, Role: "implementer", Mode: "", Files: in.Files})
-		if err != nil || !impl.OK {
-			return needsHuman(ctx, a, in.TaskID, "implement failed after retry", &res)
-		}
-	}
-
 	var rebase RebaseOutput
 	if err := workflow.ExecuteActivity(ctx, a.Rebase, RunInput{TaskID: in.TaskID, Mode: in.Mode, Files: in.Files}).Get(ctx, &rebase); err != nil {
 		return res, err
@@ -201,6 +241,26 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 	res.Merged = false
 	res.Reason = "pull request open; a human merges it"
 	return res, nil
+}
+
+func budgetGate(ctx workflow.Context, a *Activities, cancelCh workflow.ReceiveChannel, taskID, reason string, res *TaskWorkflowResult) (TaskWorkflowResult, bool, error) {
+	var sent string
+	_ = workflow.ExecuteActivity(ctx, a.NotifyBudget, NotifyInput{TaskID: taskID, Kind: "budget-email", Body: reason}).Get(ctx, &sent)
+	if sent == "sent" {
+		res.Notified = append(res.Notified, "budget-email")
+	} else {
+		res.Notified = append(res.Notified, "budget-email-unsent")
+	}
+	dec, why := waitGate(ctx, cancelCh, taskID, "budget", GateSLA, res)
+	if why == "cancelled" {
+		out, err := finish(ctx, a, taskID, domain.TaskCancelled, "cancelled")
+		return out, true, err
+	}
+	if why != "" || dec.Decision != "approved" {
+		out, err := needsHuman(ctx, a, taskID, "budget: "+whyOr(why, dec.Decision), res)
+		return out, true, err
+	}
+	return *res, false, nil
 }
 
 func needsHuman(ctx workflow.Context, a *Activities, taskID, reason string, res *TaskWorkflowResult) (TaskWorkflowResult, error) {

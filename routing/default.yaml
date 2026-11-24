@@ -1,0 +1,23 @@
+routing:
+  version: 1
+  defaults:
+    profile: claude-code-std
+    strategy: single
+  rules:
+    - name: trivial-chores
+      when: { task_type: [chore, docs, dep-bump], difficulty: { lte: 0 } }
+      use: { profile: native-loop, tier: T0, budget_usd: 0.10 }
+      ladder: [T1, human]
+    - name: migrations
+      when: { path_prefix: [migrations/] }
+      use: { workflow: plan-then-execute, profile: claude-code-std, tier: T2, budget_usd: 4 }
+      gates: [plan_approval, pr_review]
+      ladder: [T3, human]
+    - name: complex
+      when: { difficulty: { gte: 3 } }
+      use: { workflow: plan-then-execute, profile: claude-code-max, tier: T3, budget_usd: 8 }
+      ladder: [human]
+    - name: default
+      when: {}
+      use: { profile: claude-code-std, tier: T1, budget_usd: 2 }
+      ladder: [T2, T3, human]

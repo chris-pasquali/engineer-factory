@@ -164,6 +164,41 @@ func TestCapacityAndMissingHost(t *testing.T) {
 	}
 }
 
+func TestRestrictedRepoDoesNotOpenPR(t *testing.T) {
+	host := &orchestrator.FakeCodeHost{}
+	res := exec(t, orchestrator.TaskWorkflowInput{TaskID: "task-r", Title: "Fix the auth check", Classification: "restricted"}, &orchestrator.Activities{Host: host}, nil)
+	if res.Status != domain.TaskNeedsHuman || len(host.Opened) != 0 {
+		t.Fatalf("%+v opened %d", res, len(host.Opened))
+	}
+}
+
+func TestBudgetCapEmailsAndGates(t *testing.T) {
+	var mailed int
+	res := exec(t, orchestrator.TaskWorkflowInput{TaskID: "task-b", Title: "Fix the auth check", BudgetCapUSD: 0.01}, &orchestrator.Activities{
+		Host: &orchestrator.FakeCodeHost{},
+		MailFn: func(ctx context.Context, in orchestrator.NotifyInput) error {
+			_ = ctx
+			if in.Kind != "budget-email" {
+				t.Fatalf("kind %s", in.Kind)
+			}
+			mailed++
+			return nil
+		},
+	}, nil)
+	if res.Status != domain.TaskNeedsHuman || mailed != 1 {
+		t.Fatalf("%+v mailed %d", res, mailed)
+	}
+	found := false
+	for _, n := range res.Notified {
+		if n == "budget-email" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("notified %v", res.Notified)
+	}
+}
+
 func TestRebaseConflictThenFixer(t *testing.T) {
 	var fixes int
 	host := &orchestrator.FakeCodeHost{}
