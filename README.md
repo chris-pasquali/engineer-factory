@@ -10,7 +10,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 |---|---|---|
 | **M0** Spike | Compose, LiteLLM, adapters, ledger, `make spike` | Merged |
 | **M1** Skeleton | API, schema v1, Temporal stub, CLI | Merged |
-| **M2** Intake | GitHub webhooks, CLI cancel/inbox, Factory MCP, Claude/Cursor samples | This branch |
+| **M2** Intake | GitHub webhooks, CLI cancel/inbox, Factory MCP, Claude/Cursor samples | Merged |
+| **M3** Runner | Sandbox runner, egress allowlist, adapters, MinIO artifacts | This branch |
 
 ## Quick start
 
@@ -63,6 +64,40 @@ make mcp-build
 
 Claude Code: `.mcp.json`, `.claude/commands/factory-fix.md`, `factory-status.md`.  
 Cursor: `.cursor/mcp.json`, `.cursor/rules/factory.mdc`.
+
+## M3 — sandbox runner
+
+`factory-runner` pulls a run, provisions a sandbox, clones the repo, injects **only** a short-lived git token and a LiteLLM virtual key, runs an adapter, stores the transcript/diff/command log, pushes `factory/<task>-r1`, and tears the sandbox down. It does **not** open a PR.
+
+| Adapter | `gateway_routable` | `cost_source` |
+|---|---|---|
+| `claude-code` | yes | `gateway` |
+| `native` | yes | `gateway` |
+| `cursor-cli` | no | `estimated` |
+| `cursor-cloud` | no | `estimated`, refused unless `repo.allow_cursor_cloud` |
+
+Egress proxy default-denies. Allowed: GitHub, the gateway host, and common package registries.
+
+Offline proof (no Docker, no GitHub): `go test ./internal/runner/...` uses a fake sandbox, fake git, and the mock gateway. A real container was **not** started in CI.
+
+### Verify locally with `make up` (Chris)
+
+```bash
+cp .env.example .env
+# ANTHROPIC_API_KEY or OPENAI_API_KEY for LiteLLM, on the host only
+make up
+docker build -f deploy/sandbox/Dockerfile -t factory-sandbox:dev .
+export FACTORY_SANDBOX=docker
+export FACTORY_SANDBOX_NETWORK=<compose network that can reach litellm>
+export FACTORY_GIT_TOKEN=<short-lived installation token; contents write; no merge>
+export SPIKE_GATEWAY_URL=http://localhost:4000
+export SPIKE_VIRTUAL_KEY=<per-run virtual key>
+go run ./cmd/factory-runner --sandbox docker --task <task-id> --repo https://github.com/<owner>/<repo>.git --adapter claude-code --simulate-adapters=false
+```
+
+Expect a branch `factory/<task-id>-r1` on the remote and no pull request. If Docker is absent the process exits instead of claiming a container ran. `FACTORY_SANDBOX=fake` records the push in memory only.
+
+Artifacts expire after 30 days (`runner.Retain`). Provider keys, the GitHub App private key, and the LiteLLM master key are stripped from the sandbox env.
 
 ## M0 spike
 
