@@ -56,9 +56,10 @@ func main() {
 		log.Printf("temporal connected at %s", temporalHost)
 	}
 
+	webhookSecret := envOr("GITHUB_WEBHOOK_SECRET", "dev-webhook-secret-change-me")
 	addr := envOr("FACTORY_API_ADDR", ":8080")
-	srv := api.NewServer(st, starter, adminToken)
-	log.Printf("factory-api listening on %s", addr)
+	srv := api.NewServer(st, starter, adminToken, webhookSecret)
+	log.Printf("factory-api listening on %s (github webhook secret configured=%t)", addr, webhookSecret != "")
 	if err := srv.ListenAndServe(addr); err != nil {
 		log.Fatal(err)
 	}

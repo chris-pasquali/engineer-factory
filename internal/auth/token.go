@@ -20,13 +20,16 @@ func EqualHash(raw, hash string) bool {
 	return subtle.ConstantTimeCompare([]byte(want), []byte(hash)) == 1
 }
 
-// Middleware validates Authorization: Bearer <token> against the expected raw token
-// (or its hash when expectedHash is set).
+func isPublicPath(path string) bool {
+	return path == "/healthz" || path == "/readyz" || path == "/hooks/github"
+}
+
+// Middleware validates Authorization: Bearer <token> against the expected raw token.
 func Middleware(expectedRaw string) func(http.Handler) http.Handler {
 	expectedHash := HashToken(expectedRaw)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
+			if isPublicPath(r.URL.Path) {
 				next.ServeHTTP(w, r)
 				return
 			}

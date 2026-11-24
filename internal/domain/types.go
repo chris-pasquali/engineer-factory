@@ -22,11 +22,15 @@ const (
 type Task struct {
 	ID           string     `json:"id"`
 	RepoID       *string    `json:"repo_id,omitempty"`
+	RepoFullName *string    `json:"repo_full_name,omitempty"`
 	Type         string     `json:"type"`
 	Status       TaskStatus `json:"status"`
 	ExternalRef  *string    `json:"external_ref,omitempty"`
 	Title        string     `json:"title"`
 	Body         string     `json:"body"`
+	Requester    *string    `json:"requester,omitempty"`
+	BaseBranch   *string    `json:"base_branch,omitempty"`
+	Source       string     `json:"source,omitempty"`
 	BudgetCapUSD *float64   `json:"budget_cap_usd,omitempty"`
 	PRURL        *string    `json:"pr_url,omitempty"`
 	CreatedAt    time.Time  `json:"created_at"`
@@ -70,11 +74,54 @@ type UsageLedgerEntry struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-// CreateTaskRequest is the API/CLI input for creating a task.
+// Gate is a human checkpoint.
+type Gate struct {
+	ID        string    `json:"id"`
+	TaskID    string    `json:"task_id"`
+	Type      string    `json:"type"`
+	Status    string    `json:"status"`
+	Decision  *string   `json:"decision,omitempty"`
+	Comment   *string   `json:"comment,omitempty"`
+	DecidedBy *string   `json:"decided_by,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// InboxItem is something waiting on Chris.
+type InboxItem struct {
+	Kind   string `json:"kind"` // gate | task
+	TaskID string `json:"task_id"`
+	GateID string `json:"gate_id,omitempty"`
+	Title  string `json:"title"`
+	Status string `json:"status"`
+	Type   string `json:"type,omitempty"`
+}
+
+// CreateTaskRequest is the API/CLI/MCP input for creating a task.
 type CreateTaskRequest struct {
 	Title        string   `json:"title"`
 	Body         string   `json:"body"`
 	Type         string   `json:"type,omitempty"`
 	ExternalRef  *string  `json:"external_ref,omitempty"`
 	BudgetCapUSD *float64 `json:"budget_cap_usd,omitempty"`
+	RepoFullName string   `json:"repo_full_name,omitempty"`
+	BaseBranch   string   `json:"base_branch,omitempty"`
+	Requester    string   `json:"requester,omitempty"`
+	Source       string   `json:"source,omitempty"` // api | github | mcp | cli
+}
+
+// AnswerGateRequest answers an open gate.
+type AnswerGateRequest struct {
+	Decision string `json:"decision"`
+	Comment  string `json:"comment,omitempty"`
+	Actor    string `json:"actor,omitempty"`
+}
+
+// Repo is a registered GitHub repository.
+type Repo struct {
+	ID             string `json:"id"`
+	GitHubID       *int64 `json:"github_id,omitempty"`
+	FullName       string `json:"full_name"`
+	Classification string `json:"classification"`
+	DefaultBranch  string `json:"default_branch"`
 }

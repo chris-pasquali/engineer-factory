@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help
+.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -30,12 +30,15 @@ build: ## Build API, worker, CLI, spike binaries
 tidy: ## go mod tidy
 	go mod tidy
 
-test: ## Run unit tests (no Docker required)
+test: ## Run unit tests (no Docker / no live GitHub required)
 	go test ./... -count=1
+	@$(MAKE) mcp-test
 
-lint: ## Run go vet + gofmt check
+lint: ## Run go vet + gofmt + MCP typecheck
 	go vet ./...
 	@unformatted=$$(gofmt -l .); if [ -n "$$unformatted" ]; then echo "gofmt needed:"; echo "$$unformatted"; exit 1; fi
+	@$(MAKE) mcp-install
+	cd services/mcp-server && npm run lint
 	@echo "lint ok"
 
 spike: ## Run M0 spike (SPIKE_MODE=mock by default)
@@ -48,4 +51,13 @@ run-api: build ## Run factory-api locally
 run-worker: build ## Run Temporal worker locally
 	./bin/factory-worker
 
-ci: tidy lint test build spike ## Local CI parity
+mcp-install: ## npm install for MCP server
+	cd services/mcp-server && npm install --no-fund --no-audit
+
+mcp-build: mcp-install ## Build MCP server
+	cd services/mcp-server && npm run build
+
+mcp-test: mcp-install ## Test MCP server
+	cd services/mcp-server && npm test
+
+ci: tidy lint test build spike mcp-build ## Local CI parity

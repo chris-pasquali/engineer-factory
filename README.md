@@ -4,82 +4,88 @@ Self-hosted AI Engineering Factory (Phase 1). Turns engineering tasks into revie
 
 Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs/phase-1-build-plan.md`](docs/phase-1-build-plan.md)
 
-## Status (this branch)
+## Status
 
 | Milestone | Scope | Status |
 |---|---|---|
-| **M0** Spike | Compose stack, LiteLLM, Claude Code + native adapters, usage ledger, `make spike` | Implemented (mock path verified in CI; live needs your keys) |
-| **M1** Skeleton | `factory-api`, Postgres schema v1, Temporal `TaskWorkflow` stub, CLI, `factory.yaml` | Implemented (unit-tested; full Temporal path needs `make up`) |
+| **M0** Spike | Compose, LiteLLM, adapters, ledger, `make spike` | Merged |
+| **M1** Skeleton | API, schema v1, Temporal stub, CLI | Merged |
+| **M2** Intake | GitHub webhooks, CLI cancel/inbox, Factory MCP, Claude/Cursor samples | This branch |
 
 ## Quick start
 
 ```bash
 cp .env.example .env
-make up          # Postgres, MinIO, LiteLLM, Temporal (+ UI on :8088)
-make build
-make run-api     # :8080
-make run-worker  # Temporal worker
-```
-
-```bash
+make up && make build
+make run-api & make run-worker &
 export FACTORY_TOKEN=dev-admin-token-change-me
 ./bin/factory task create --title "Fix flake"
 ./bin/factory task list
-./bin/factory task status <id>
+./bin/factory task inbox
 ```
+
+## M2 — GitHub + MCP intake
+
+### Webhook
+
+`POST /hooks/github` verifies `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`.
+
+| Event | Behavior |
+|---|---|
+| `issues` labeled `factory` (or opened already labeled) | Create task; dedup on `(repo, external_ref=github:issue:owner/name#N)` |
+| `issue_comment` / `pull_request_review` / `check_run` | Append events on related task when found |
+| Bad signature | `401` |
+
+Fixtures (signed, offline): `tests/fixtures/github/`.
+
+### Chris must configure (no live creds in CI)
+
+1. **GitHub App (preferred)** — permissions per operator manual §2.1: Contents/PRs/Issues/Checks as needed, **no Administration / no merge**. Webhook URL → `https://<host>/hooks/github`, secret → `GITHUB_WEBHOOK_SECRET`. Set `GITHUB_APP_ID`, `GITHUB_APP_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY`.
+2. **Fine-grained PAT fallback** — `GITHUB_PAT` or `GITHUB_TOKEN`; repo webhook with same secret. PAT cannot call Checks API.
+3. Tunnel (ngrok/cloudflared) if the API is on a laptop.
+4. MCP: `make mcp-build`, set `FACTORY_TOKEN`, use `.mcp.json` / `.cursor/mcp.json`.
+
+Live label→task was **not** exercised here (no GitHub credentials).
+
+### CLI
+
+```bash
+factory task create|status|list|cancel|inbox
+```
+
+### MCP
+
+```bash
+make mcp-build
+# tools: factory_create_task, factory_task_status, factory_list_tasks,
+#        factory_inbox, factory_answer_gate, factory_cancel, factory_tail_run
+```
+
+Claude Code: `.mcp.json`, `.claude/commands/factory-fix.md`, `factory-status.md`.  
+Cursor: `.cursor/mcp.json`, `.cursor/rules/factory.mdc`.
 
 ## M0 spike
 
-Default is a **mock OpenAI-compatible gateway** (no provider keys, no Docker required for the harness itself):
-
 ```bash
-make spike
-# → .tmp/spike/summary.json + usage_ledger.jsonl
-```
-
-### Live spike (Chris's keys)
-
-1. Put keys in `.env` (never commit): `ANTHROPIC_API_KEY` and/or `OPENAI_API_KEY`.
-2. `make up` so LiteLLM is on `:4000`.
-3. Optionally install Claude Code CLI and set `CLAUDE_CLI`.
-4. Run:
-
-```bash
-export SPIKE_MODE=live
-export SPIKE_GATEWAY_URL=http://localhost:4000
-export SPIKE_VIRTUAL_KEY=sk-spike-virtual   # or a LiteLLM virtual key you create
-export ANTHROPIC_API_KEY=...               # used by LiteLLM host only
-make spike
-```
-
-Sandbox env gets **only** the virtual key (+ optional scoped git token later). Provider keys stay on the gateway host.
-
-Build the sandbox image:
-
-```bash
-docker build -f deploy/sandbox/Dockerfile -t factory-sandbox:dev .
+make spike   # SPIKE_MODE=mock by default
 ```
 
 ## Make targets
 
 | Target | Purpose |
 |---|---|
-| `make up` / `make down` | Compose stack |
-| `make spike` | M0 fixture via both adapters |
-| `make test` | Unit tests |
-| `make lint` | `go vet` + `gofmt` |
-| `make build` | API, worker, CLI, spike binaries |
-
-## Layout
-
-See `docs/phase-1-build-plan.md` §2. Go control plane under `cmd/` + `internal/`; adapters under `adapters/`; TypeScript MCP/dashboard arrive in later milestones.
+| `make up` / `down` | Compose stack |
+| `make spike` | M0 fixture |
+| `make test` / `lint` | Go + MCP |
+| `make mcp-build` | TypeScript MCP server |
+| `make build` | Go binaries |
 
 ## Auth
 
-Single admin API token: `FACTORY_ADMIN_TOKEN` (default in `.env.example` for local only). Send `Authorization: Bearer <token>`.
+- API/CLI/MCP: `Authorization: Bearer <FACTORY_ADMIN_TOKEN>`
+- Webhooks: HMAC only (no bearer)
 
 ## Invariants
 
-- No merge API or Temporal activity.
-- Default repo classification: `confidential`.
-- Cursor Cloud: off unless per-repo opt-in (later).
+- No merge API or Temporal merge activity.
+- Default classification: `confidential`.

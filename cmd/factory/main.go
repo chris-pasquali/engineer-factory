@@ -23,7 +23,7 @@ func main() {
 	root.PersistentFlags().String("token", envOr("FACTORY_TOKEN", envOr("FACTORY_ADMIN_TOKEN", "dev-admin-token-change-me")), "API bearer token")
 
 	taskCmd := &cobra.Command{Use: "task", Short: "Task operations"}
-	taskCmd.AddCommand(taskCreateCmd(), taskStatusCmd(), taskListCmd())
+	taskCmd.AddCommand(taskCreateCmd(), taskStatusCmd(), taskListCmd(), taskCancelCmd(), taskInboxCmd())
 	root.AddCommand(taskCmd)
 
 	if err := root.Execute(); err != nil {
@@ -32,7 +32,7 @@ func main() {
 }
 
 func taskCreateCmd() *cobra.Command {
-	var title, body, typ string
+	var title, body, typ, repo string
 	cmd := &cobra.Command{
 		Use:   "create",
 		Short: "Create a task",
@@ -40,7 +40,7 @@ func taskCreateCmd() *cobra.Command {
 			if title == "" {
 				return fmt.Errorf("--title is required")
 			}
-			req := domain.CreateTaskRequest{Title: title, Body: body, Type: typ}
+			req := domain.CreateTaskRequest{Title: title, Body: body, Type: typ, RepoFullName: repo, Source: "cli"}
 			var out domain.Task
 			if err := apiJSON(cmd, http.MethodPost, "/v1/tasks", req, &out); err != nil {
 				return err
@@ -52,6 +52,7 @@ func taskCreateCmd() *cobra.Command {
 	cmd.Flags().StringVar(&title, "title", "", "task title")
 	cmd.Flags().StringVar(&body, "body", "", "task body")
 	cmd.Flags().StringVar(&typ, "type", "chore", "task type")
+	cmd.Flags().StringVar(&repo, "repo", "", "GitHub repo full name (owner/name)")
 	return cmd
 }
 
@@ -91,14 +92,48 @@ func taskListCmd() *cobra.Command {
 	}
 }
 
-func apiJSON(cmd *cobra.Command, method, path string, body any, dest any) error {
-	base, _ := cmd.Flags().GetString("url")
-	token, _ := cmd.Root().PersistentFlags().GetString("token")
-	// Prefer flag from this command's root
-	if cmd.Root() != nil {
-		token, _ = cmd.Root().PersistentFlags().GetString("token")
-		base, _ = cmd.Root().PersistentFlags().GetString("url")
+func taskCancelCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "cancel [task-id]",
+		Short: "Cancel a task",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out domain.Task
+			if err := apiJSON(cmd, http.MethodPost, "/v1/tasks/"+args[0]+"/cancel", map[string]any{}, &out); err != nil {
+				return err
+			}
+			fmt.Printf("%s\t%s\t%s\n", out.ID, out.Status, out.Title)
+			return nil
+		},
 	}
+}
+
+func taskInboxCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "inbox",
+		Short: "List gates and NeedsHuman tasks waiting on you",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var out struct {
+				Items []domain.InboxItem `json:"items"`
+			}
+			if err := apiJSON(cmd, http.MethodGet, "/v1/inbox", nil, &out); err != nil {
+				return err
+			}
+			if len(out.Items) == 0 {
+				fmt.Println("(empty)")
+				return nil
+			}
+			for _, it := range out.Items {
+				fmt.Printf("%s\t%s\t%s\t%s\t%s\n", it.Kind, it.TaskID, it.GateID, it.Type, it.Title)
+			}
+			return nil
+		},
+	}
+}
+
+func apiJSON(cmd *cobra.Command, method, path string, body any, dest any) error {
+	token, _ := cmd.Root().PersistentFlags().GetString("token")
+	base, _ := cmd.Root().PersistentFlags().GetString("url")
 
 	var rdr io.Reader
 	if body != nil {

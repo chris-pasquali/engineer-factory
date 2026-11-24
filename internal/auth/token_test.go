@@ -42,4 +42,11 @@ func TestMiddleware(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("authed got %d", rr.Code)
 	}
+
+	req = httptest.NewRequest(http.MethodPost, "/hooks/github", nil)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("hooks path should bypass bearer auth, got %d", rr.Code)
+	}
 }

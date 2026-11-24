@@ -1,0 +1,1 @@
+{"action":"labeled","label":{"name":"factory"},"issue":{"number":42,"title":"Flaky auth test","body":"session.refresh flakes under load","html_url":"https://github.com/acme/pilot/issues/42","user":{"login":"chris"},"labels":[{"name":"factory"},{"name":"bug"}]},"repository":{"id":1001,"full_name":"acme/pilot","default_branch":"main"},"sender":{"login":"chris"}}

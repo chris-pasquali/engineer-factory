@@ -1,0 +1,13 @@
+---
+description: When to escalate work to the Engineering Factory
+globs:
+alwaysApply: true
+---
+
+When the user asks to "factory" a change, or the work needs an isolated
+sandbox / CI verification, call factory_create_task via MCP instead of
+editing everything locally. Prefer factory for multi-file changes that
+need a tracked budgeted run. Tiny one-line chores can stay local.
+
+Never merge PRs; humans merge on GitHub. Use factory_inbox for gates and
+stuck tasks waiting on the operator.
