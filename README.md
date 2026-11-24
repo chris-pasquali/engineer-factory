@@ -13,7 +13,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M2** Intake | GitHub webhooks, CLI cancel/inbox, Factory MCP, Claude/Cursor samples | Merged |
 | **M3** Runner | Sandbox runner, egress allowlist, adapters, MinIO artifacts | Merged |
 | **M4** Orchestration | One Temporal workflow per task, gates, SLAs, open PR | Merged |
-| **M5** Router | Difficulty, tiers, escalation, virtual-key budgets | This branch |
+| **M5** Router | Difficulty, tiers, escalation, virtual-key budgets | Merged |
+| **M6** Verification | Sandbox checks, scanners, fixer loop, PR findings | This branch |
 
 ## Quick start
 
@@ -130,6 +131,14 @@ Per-task caps are optional. There is no default cap. A cap lower than the route'
 The quality ladder is separate from gateway fallback: verifier/implement failure climbs `ladder` and the last rung is `human`.
 
 Offline proof: `go test ./internal/router/... ./internal/orchestrator/...`. A live LiteLLM proxy, a real virtual key, and a delivered email were **not** run.
+
+## M6 — verification and scanners
+
+Before a pull request, the workflow runs setup, build, lint, typecheck, test, diff-scope, then gitleaks, Semgrep, OSV-Scanner, and Trivy. Findings are stored as a JSON artifact and copied into the PR body with a risk label (`low` / `medium` / `high`). Risk does not merge.
+
+Blocking policy: a secret, or a critical OSV/Trivy finding, stops the pull request. A Semgrep high finding gets one fixer round, then the PR opens flagged. Code-host CI red gets two fixer rounds, then `needs_human`. `factory repo init` drafts `factory.yaml` with classification `confidential` and does not call GitHub. The sandbox image prefers `.devcontainer` when that file is present.
+
+Scanner binaries and Docker are not required. The pipeline pattern-matches the diff. A live gitleaks/Semgrep/OSV/Trivy run and a GitHub check-run subscription were **not** executed.
 
 ## M0 spike
 
