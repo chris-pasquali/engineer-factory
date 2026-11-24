@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test
+.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test acceptance exit-bar kill-all backup
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
@@ -64,4 +64,21 @@ mcp-build: mcp-install ## Build MCP server
 mcp-test: mcp-install ## Test MCP server
 	cd services/mcp-server && npm test
 
-ci: tidy lint test build spike mcp-build ## Local CI parity
+acceptance: ## Offline MVP exit bar
+	go test ./internal/ops/ ./internal/exitbar/ -count=1
+
+exit-bar: ## Print the MVP exit bar
+	go run ./cmd/factory-exit
+
+kill-all: ## Engage the global kill switch on a running API
+	curl -sf -X POST \
+	  -H "Authorization: Bearer $${FACTORY_TOKEN:-$${FACTORY_ADMIN_TOKEN:-dev-admin-token-change-me}}" \
+	  -H "Content-Type: application/json" \
+	  -d '{"scope":"global","reason":"make kill-all","actor":"make"}' \
+	  "$${FACTORY_URL:-http://127.0.0.1:8080}/v1/controls/kill"
+
+backup: ## Write a fake backup manifest (no Postgres or MinIO required)
+	mkdir -p .tmp/backup
+	go test ./internal/ops/ -count=1 -run TestBackupDrillMeetsTargets
+
+ci: tidy lint test build spike mcp-build exit-bar ## Local CI parity

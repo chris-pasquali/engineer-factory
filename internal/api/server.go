@@ -1,17 +1,18 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/chris-pasquali/engineer-factory/internal/auth"
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	githubintake "github.com/chris-pasquali/engineer-factory/internal/intake/github"
 	"github.com/chris-pasquali/engineer-factory/internal/notify"
+	"github.com/chris-pasquali/engineer-factory/internal/ops"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
@@ -23,10 +24,10 @@ type Server struct {
 	AdminToken    string
 	WebhookSecret string
 	Notifier      *notify.Service
+	Kills         ops.KillBook
+	Ready         func(context.Context) error
 	Mux           *http.ServeMux
 	GitHubHandler http.Handler
-	kills         map[string]string
-	killMu        sync.Mutex
 }
 
 func NewServer(st store.TaskRepository, starter orchestrator.WorkflowStarter, adminToken, webhookSecret string) *Server {
@@ -42,6 +43,8 @@ func NewServer(st store.TaskRepository, starter orchestrator.WorkflowStarter, ad
 		Starter:       starter,
 		WebhookSecret: webhookSecret,
 	}
+	s.Kills = ops.NewMemoryBook()
+	ops.SetActive(s.Kills)
 	s.routes()
 	return s
 }
@@ -51,8 +54,8 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) routes() {
-	s.Mux.HandleFunc("/healthz", s.handleHealth)
-	s.Mux.HandleFunc("/readyz", s.handleHealth)
+	s.Mux.HandleFunc("/healthz", s.handleLive)
+	s.Mux.HandleFunc("/readyz", s.handleReady)
 	s.Mux.Handle("/hooks/github", s.GitHubHandler)
 	s.Mux.HandleFunc("/v1/tasks", s.handleTasks)
 	s.Mux.HandleFunc("/v1/tasks/", s.handleTaskSubroutes)
@@ -61,44 +64,78 @@ func (s *Server) routes() {
 	s.Mux.HandleFunc("/v1/controls/kill", s.handleKill)
 }
 
+func (s *Server) book() ops.KillBook {
+	if s.Kills == nil {
+		s.Kills = ops.NewMemoryBook()
+	}
+	return s.Kills
+}
+
 func (s *Server) handleKill(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		s.killMu.Lock()
-		defer s.killMu.Unlock()
-		if s.kills == nil {
-			s.kills = map[string]string{}
+		kills, err := s.book().List(r.Context())
+		if err != nil {
+			http.Error(w, `{"error":"kill book"}`, http.StatusServiceUnavailable)
+			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"kills": s.kills})
+		out := map[string]string{}
+		for _, k := range kills {
+			out[k.Scope] = k.Reason
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"kills": out})
 	case http.MethodPost:
 		var body struct {
 			Scope  string `json:"scope"`
 			Reason string `json:"reason"`
+			Clear  bool   `json:"clear"`
+			Actor  string `json:"actor"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+			return
+		}
+		if body.Scope == "" {
+			body.Scope = "global"
+		}
+		if body.Actor == "" {
+			body.Actor = "api"
+		}
+		if body.Clear {
+			if err := s.book().Clear(r.Context(), body.Scope, body.Actor); err != nil {
+				http.Error(w, `{"error":"kill book"}`, http.StatusServiceUnavailable)
+				return
+			}
+			ops.SetActive(s.book())
+			writeJSON(w, http.StatusOK, map[string]string{"scope": body.Scope, "status": "cleared"})
 			return
 		}
 		if strings.TrimSpace(body.Reason) == "" {
 			http.Error(w, `{"error":"reason required"}`, http.StatusBadRequest)
 			return
 		}
-		if body.Scope == "" {
-			body.Scope = "global"
+		if err := s.book().Put(r.Context(), ops.Kill{Scope: body.Scope, Reason: strings.TrimSpace(body.Reason), Actor: body.Actor}); err != nil {
+			http.Error(w, `{"error":"kill book"}`, http.StatusServiceUnavailable)
+			return
 		}
-		s.killMu.Lock()
-		if s.kills == nil {
-			s.kills = map[string]string{}
-		}
-		s.kills[body.Scope] = body.Reason
-		s.killMu.Unlock()
+		ops.SetActive(s.book())
 		writeJSON(w, http.StatusOK, map[string]string{"scope": body.Scope, "status": "stopped"})
 	default:
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
 	}
 }
 
-func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+func (s *Server) handleLive(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleReady(w http.ResponseWriter, r *http.Request) {
+	err := ops.Ready(r.Context(), s.Ready)
+	if err != nil {
+		ops.AlertUnready(r.Context(), s.Notifier, err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "not ready", "error": err.Error()})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 

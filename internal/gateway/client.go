@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
+	"github.com/chris-pasquali/engineer-factory/internal/ops"
 )
 
 // Client talks to LiteLLM (or our mock) behind the factory gateway interface.
@@ -22,6 +23,9 @@ type Client struct {
 	OnUsage    func(domain.UsageLedgerEntry)
 	TaskID     string
 	RunID      string
+	// Blocked, when set, replaces the process kill switch. A nil Blocked
+	// still refuses the call when the active kill book stops spend.
+	Blocked func() bool
 }
 
 func NewClient(baseURL, virtualKey string) *Client {
@@ -64,6 +68,13 @@ type ChatResponse struct {
 
 // ChatCompletion performs one OpenAI-compatible chat completion and records usage.
 func (c *Client) ChatCompletion(ctx context.Context, model string, messages []ChatMessage) (*ChatResponse, error) {
+	blocked := c.Blocked
+	if blocked == nil {
+		blocked = ops.SpendStopped
+	}
+	if blocked() {
+		return nil, fmt.Errorf("gateway status 403: kill switch")
+	}
 	body, err := json.Marshal(ChatRequest{Model: model, Messages: messages})
 	if err != nil {
 		return nil, err

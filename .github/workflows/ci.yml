@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, m0-m1-skeleton, m2-intake, m3-runner, m4-orchestration, m5-router, m6-verification, m7-notifications, m8-dashboard]
+    branches: [main, m0-m1-skeleton, m2-intake, m3-runner, m4-orchestration, m5-router, m6-verification, m7-notifications, m8-dashboard, m9-ops-hardening]
   pull_request:
     branches: [main]
 

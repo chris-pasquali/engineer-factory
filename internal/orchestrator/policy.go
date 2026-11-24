@@ -56,10 +56,14 @@ type Template struct {
 }
 
 // Step is one workflow step. A merge step is rejected.
+// A custom step must name a container image and cannot embed a script.
 type Step struct {
-	ID   string `yaml:"id"`
-	Role string `yaml:"role"`
-	Gate string `yaml:"gate"`
+	ID     string `yaml:"id"`
+	Role   string `yaml:"role"`
+	Gate   string `yaml:"gate"`
+	Type   string `yaml:"type"`
+	Image  string `yaml:"image"`
+	Script string `yaml:"script"`
 }
 
 // ValidateTemplate enforces invariants YAML cannot remove.
@@ -71,6 +75,12 @@ func ValidateTemplate(t Template) error {
 	for _, s := range t.Steps {
 		if s.Gate == "merge" || s.Role == "merge" || s.ID == "merge" {
 			return fmt.Errorf("workflow %s contains a merge step", t.Workflow)
+		}
+		if s.Script != "" || s.Type == "script" || s.Type == "eval" || s.Type == "inline" {
+			return fmt.Errorf("workflow %s custom steps cannot embed a script", t.Workflow)
+		}
+		if s.Type == "custom" && s.Image == "" {
+			return fmt.Errorf("workflow %s custom step %s requires a container image", t.Workflow, s.ID)
 		}
 		if s.Gate == "pr_review" {
 			hasPR = true

@@ -10,6 +10,7 @@ import (
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	"github.com/chris-pasquali/engineer-factory/internal/notify"
+	"github.com/chris-pasquali/engineer-factory/internal/ops"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
@@ -25,6 +26,8 @@ func main() {
 		log.Fatalf("store: %v", err)
 	}
 	defer st.Close()
+
+	ops.SetActive(&ops.SQLBook{Pool: st.Pool()})
 
 	tc, err := client.Dial(client.Options{HostPort: temporalHost})
 	if err != nil {
