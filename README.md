@@ -11,7 +11,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M0** Spike | Compose, LiteLLM, adapters, ledger, `make spike` | Merged |
 | **M1** Skeleton | API, schema v1, Temporal stub, CLI | Merged |
 | **M2** Intake | GitHub webhooks, CLI cancel/inbox, Factory MCP, Claude/Cursor samples | Merged |
-| **M3** Runner | Sandbox runner, egress allowlist, adapters, MinIO artifacts | This branch |
+| **M3** Runner | Sandbox runner, egress allowlist, adapters, MinIO artifacts | Merged |
+| **M4** Orchestration | One Temporal workflow per task, gates, SLAs, open PR | This branch |
 
 ## Quick start
 
@@ -98,6 +99,26 @@ go run ./cmd/factory-runner --sandbox docker --task <task-id> --repo https://git
 Expect a branch `factory/<task-id>-r1` on the remote and no pull request. If Docker is absent the process exits instead of claiming a container ran. `FACTORY_SANDBOX=fake` records the push in memory only.
 
 Artifacts expire after 30 days (`runner.Retain`). Provider keys, the GitHub App private key, and the LiteLLM master key are stripped from the sandbox env.
+
+## M4 — Temporal and gates
+
+One durable workflow per task (`task-<id>` on queue `factory-task`): classify, optional plan approval, implement, rebase, verify, advisory review, open a pull request, then `pr_review`. Templates: `workflows/standard.yaml` and `workflows/plan-then-execute.yaml`. A template without `pr_review`, or with a merge step, is rejected.
+
+| Gate | Behavior |
+|---|---|
+| `pr_review` | Always last. Cannot be removed. 4h SLA notifies; 2 day reminder. The workflow keeps waiting and does not merge. |
+| `plan_approval` | Only on `plan-then-execute`. 4h. |
+| `ask_human` | 2h, then `needs_human`. |
+| `budget` | Hard stop. 4h. |
+| `outcome_review` | Recorded when the task moves to `needs_human`. |
+
+Watchdogs: heartbeat 5m (stuck implement → escalate → `needs_human`), gate SLA 4h, ask-human 2h, PR reminder 2 days. Activity retries use Temporal's retry policy (3 attempts) plus one explicit implement retry after an escalation hook. Concurrency caps are 3 running tasks per repo and 10 open factory PRs. Overlapping predicted files are marked to serialize. A rebase conflict goes to the fixer, then `needs_human` if it remains.
+
+Signals: `gate_decision` `{type, decision}`, `cancel`. Answering a gate or cancelling a task on the API sends that signal when Temporal is connected.
+
+Offline proof: `go test ./internal/orchestrator/...` uses the Temporal test environment and a fake code host. The 5-minute heartbeat timer is armed beside each role activity and cancelled when the activity returns; a stuck implement is represented in the test environment by `ErrHeartbeatLost` because that environment cannot advance virtual time while an activity goroutine is blocked. A live Temporal server, a real GitHub pull request, and a human merge were **not** run here. With `make up`, the Temporal UI is `http://localhost:8088`.
+
+The worker opens a PR only when `GITHUB_TOKEN` or `GITHUB_PAT` is set, then stores `pr_url`. Otherwise the open-PR activity fails and the task becomes `needs_human`. There is no merge method on the code host. Gates opened by the workflow are written to the `gate` table.
 
 ## M0 spike
 

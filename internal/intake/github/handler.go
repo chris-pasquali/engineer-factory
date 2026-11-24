@@ -156,7 +156,7 @@ func (h *Handler) startWorkflow(ctx context.Context, t *domain.Task) {
 	if h.Starter == nil {
 		return
 	}
-	wfID, err := h.Starter.StartTaskWorkflow(ctx, t.ID)
+	wfID, err := orchestrator.StartForTask(ctx, h.Starter, *t)
 	if err != nil {
 		log.Printf("workflow start failed for %s: %v", t.ID, err)
 		_ = h.Store.AppendEvent(ctx, t.ID, "workflow_start_failed", "github", map[string]any{"error": err.Error()})

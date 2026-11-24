@@ -1,0 +1,20 @@
+workflow: standard
+version: 1
+roles: [implementer, reviewer, fixer, summarizer]
+steps:
+  - id: implement
+    role: implementer
+  - id: verify
+    verifier: default
+    on_fail: fixer
+  - id: review
+    role: reviewer
+  - id: pr-review
+    gate: pr_review
+limits:
+  gate_sla: 4h
+  ask_human_sla: 2h
+  pr_reminder: 48h
+  heartbeat: 5m
+  max_running_per_repo: 3
+  max_open_factory_prs: 10

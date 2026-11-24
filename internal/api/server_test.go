@@ -59,7 +59,8 @@ func TestCreateGetListCancelInbox(t *testing.T) {
 
 func TestAnswerGate(t *testing.T) {
 	mem := store.NewMemory()
-	srv := api.NewServer(mem, &orchestrator.MemoryStarter{}, "t", "s")
+	starter := &orchestrator.MemoryStarter{}
+	srv := api.NewServer(mem, starter, "t", "s")
 	task, err := mem.CreateTask(nil, domain.CreateTaskRequest{Title: "g"})
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +77,9 @@ func TestAnswerGate(t *testing.T) {
 	srv.Handler().ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("answer: %d %s", rr.Code, rr.Body.String())
+	}
+	if len(starter.Signals) != 1 || starter.Signals[0] != "gate:"+task.ID+":ask_human:retry" {
+		t.Fatalf("signals %v", starter.Signals)
 	}
 }
 

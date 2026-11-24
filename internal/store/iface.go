@@ -13,6 +13,7 @@ type TaskRepository interface {
 	ListTasks(ctx context.Context, limit int) ([]domain.Task, error)
 	FindTaskByRepoExternalRef(ctx context.Context, repoID, externalRef string) (*domain.Task, error)
 	UpdateTaskStatus(ctx context.Context, id string, status domain.TaskStatus) error
+	SetPullRequest(ctx context.Context, id, url string) error
 	CancelTask(ctx context.Context, id string, actor string) (*domain.Task, error)
 	SetTemporalWorkflowID(ctx context.Context, taskID, workflowID string) error
 	AppendEvent(ctx context.Context, taskID, typ, actor string, payload map[string]any) error

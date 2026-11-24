@@ -103,6 +103,9 @@ func (s *Server) handleTaskSubroutes(w http.ResponseWriter, r *http.Request) {
 			writeStoreErr(w, err)
 			return
 		}
+		if sig, ok := s.Starter.(orchestrator.WorkflowSignals); ok {
+			_ = sig.SignalCancel(r.Context(), id, "api")
+		}
 		writeJSON(w, http.StatusOK, t)
 	case "events":
 		if r.Method != http.MethodGet {
@@ -165,6 +168,9 @@ func (s *Server) handleGates(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, err)
 		return
 	}
+	if sig, ok := s.Starter.(orchestrator.WorkflowSignals); ok {
+		_ = sig.SignalGate(r.Context(), g.TaskID, g.Type, req.Decision)
+	}
 	writeJSON(w, http.StatusOK, g)
 }
 
@@ -191,7 +197,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 
 	// Only start workflow if this was a fresh create (status still received and no prior workflow event race).
 	if s.Starter != nil && t.Status == domain.TaskReceived {
-		wfID, err := s.Starter.StartTaskWorkflow(r.Context(), t.ID)
+		wfID, err := orchestrator.StartForTask(r.Context(), s.Starter, *t)
 		if err != nil {
 			_ = s.Store.AppendEvent(r.Context(), t.ID, "workflow_start_failed", "api", map[string]any{"error": err.Error()})
 		} else {

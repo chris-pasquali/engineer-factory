@@ -31,10 +31,22 @@ func main() {
 	}
 	defer tc.Close()
 
+	var host orchestrator.CodeHost = orchestrator.UnconfiguredCodeHost{}
+	if tok := envOr("GITHUB_TOKEN", os.Getenv("GITHUB_PAT")); tok != "" {
+		host = orchestrator.GitHubCodeHost{Token: tok, BaseURL: os.Getenv("GITHUB_API_URL")}
+	}
 	acts := &orchestrator.Activities{
-		TransitionFn: func(ctx context.Context, taskID, status string) error {
-			return st.UpdateTaskStatus(ctx, taskID, domain.TaskStatus(status))
+		TransitionFn: func(ctx context.Context, taskID string, status domain.TaskStatus) error {
+			return st.UpdateTaskStatus(ctx, taskID, status)
 		},
+		GateFn: func(ctx context.Context, in orchestrator.GateRecord) error {
+			_, err := st.CreateGate(ctx, in.TaskID, in.Type)
+			return err
+		},
+		PRFn: func(ctx context.Context, taskID, url string) error {
+			return st.SetPullRequest(ctx, taskID, url)
+		},
+		Host: host,
 	}
 
 	w := worker.New(tc, taskQueue, worker.Options{})
