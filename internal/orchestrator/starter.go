@@ -23,7 +23,10 @@ type WorkflowSignals interface {
 
 // InputFromTask fills the workflow input from a stored task.
 func InputFromTask(t domain.Task) TaskWorkflowInput {
-	in := TaskWorkflowInput{TaskID: t.ID, Base: "main", Workflow: "standard"}
+	in := TaskWorkflowInput{TaskID: t.ID, Title: t.Title, Body: t.Body, Base: "main", Workflow: "standard"}
+	if t.BudgetCapUSD != nil {
+		in.BudgetCapUSD = *t.BudgetCapUSD
+	}
 	if t.BaseBranch != nil && *t.BaseBranch != "" {
 		in.Base = *t.BaseBranch
 	}

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
+	"github.com/chris-pasquali/engineer-factory/internal/router"
 )
 
 // Activities are the side effects a task workflow may call. Nil hooks stay local and safe.
@@ -20,6 +21,8 @@ type Activities struct {
 	EscalateFn   func(ctx context.Context, in EscalateInput) error
 	NotifyFn     func(ctx context.Context, in NotifyInput) error
 	PRFn         func(ctx context.Context, taskID, url string) error
+	RouteFn      func(ctx context.Context, in router.Request) (router.Decision, error)
+	MailFn       func(ctx context.Context, in NotifyInput) error
 }
 
 type GateRecord struct {
@@ -32,6 +35,7 @@ type RunInput struct {
 	TaskID string
 	Role   string
 	Mode   string
+	Tier   string
 	Files  []string
 }
 
@@ -96,6 +100,23 @@ func (a *Activities) RecordGate(ctx context.Context, in GateRecord) error {
 		return a.GateFn(ctx, in)
 	}
 	return nil
+}
+
+func (a *Activities) Route(ctx context.Context, in router.Request) (router.Decision, error) {
+	if a != nil && a.RouteFn != nil {
+		return a.RouteFn(ctx, in)
+	}
+	return router.Decide(in)
+}
+
+func (a *Activities) NotifyBudget(ctx context.Context, in NotifyInput) (string, error) {
+	if a != nil && a.MailFn != nil {
+		if err := a.MailFn(ctx, in); err != nil {
+			return "unsent", nil
+		}
+		return "sent", nil
+	}
+	return "unsent", nil
 }
 
 func (a *Activities) Classify(ctx context.Context, taskID string) (string, error) {

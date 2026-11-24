@@ -12,7 +12,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M1** Skeleton | API, schema v1, Temporal stub, CLI | Merged |
 | **M2** Intake | GitHub webhooks, CLI cancel/inbox, Factory MCP, Claude/Cursor samples | Merged |
 | **M3** Runner | Sandbox runner, egress allowlist, adapters, MinIO artifacts | Merged |
-| **M4** Orchestration | One Temporal workflow per task, gates, SLAs, open PR | This branch |
+| **M4** Orchestration | One Temporal workflow per task, gates, SLAs, open PR | Merged |
+| **M5** Router | Difficulty, tiers, escalation, virtual-key budgets | This branch |
 
 ## Quick start
 
@@ -119,6 +120,16 @@ Signals: `gate_decision` `{type, decision}`, `cancel`. Answering a gate or cance
 Offline proof: `go test ./internal/orchestrator/...` uses the Temporal test environment and a fake code host. The 5-minute heartbeat timer is armed beside each role activity and cancelled when the activity returns; a stuck implement is represented in the test environment by `ErrHeartbeatLost` because that environment cannot advance virtual time while an activity goroutine is blocked. A live Temporal server, a real GitHub pull request, and a human merge were **not** run here. With `make up`, the Temporal UI is `http://localhost:8088`.
 
 The worker opens a PR only when `GITHUB_TOKEN` or `GITHUB_PAT` is set, then stores `pr_url`. Otherwise the open-PR activity fails and the task becomes `needs_human`. There is no merge method on the code host. Gates opened by the workflow are written to the `gate` table.
+
+## M5 — router and budgets
+
+`internal/router` classifies a task (heuristics, plus an optional LLM hook that stays unwired offline), matches `routing/default.yaml` first-hit, and picks a model from `routing/tiers.yaml` (T0–T3, with planner/reviewer/summarizer role tiers). Data classification is applied before cost. Empty classification is treated as `confidential`. Restricted repos only get self-hosted models. A confidential repo cannot use a provider that is not approved and zero-retention. A cross-vendor reviewer is allowed only when both providers are zero-retention.
+
+Per-task caps are optional. There is no default cap. A cap lower than the route's run budget, or a virtual-key charge past the hard limit, opens the `budget` gate. The workflow asks the mail hook to email Chris; with no SMTP configured the activity returns `unsent` and the gate still opens. LiteLLM `POST /key/generate` is implemented but used only when a master key is configured. Tests use an in-process ledger and `httptest`. Self-hosted models record tokens at $0.
+
+The quality ladder is separate from gateway fallback: verifier/implement failure climbs `ladder` and the last rung is `human`.
+
+Offline proof: `go test ./internal/router/... ./internal/orchestrator/...`. A live LiteLLM proxy, a real virtual key, and a delivered email were **not** run.
 
 ## M0 spike
 
