@@ -26,6 +26,7 @@ build: ## Build API, worker, CLI, spike binaries
 	go build -o bin/factory-worker ./cmd/factory-worker
 	go build -o bin/factory ./cmd/factory
 	go build -o bin/factory-spike ./cmd/factory-spike
+	go build -o bin/factory-runner ./cmd/factory-runner
 
 tidy: ## go mod tidy
 	go mod tidy
@@ -50,6 +51,9 @@ run-api: build ## Run factory-api locally
 
 run-worker: build ## Run Temporal worker locally
 	./bin/factory-worker
+
+runner-fixture: ## M3 pipeline with fake sandbox (no Docker, no GitHub push)
+	FACTORY_SANDBOX=fake go run ./cmd/factory-runner --sandbox fake --task fixture --adapter claude-code --title "fixture"
 
 mcp-install: ## npm install for MCP server
 	cd services/mcp-server && npm install --no-fund --no-audit
