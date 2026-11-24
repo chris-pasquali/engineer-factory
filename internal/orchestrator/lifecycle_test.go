@@ -2,11 +2,13 @@ package orchestrator_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
+	"github.com/chris-pasquali/engineer-factory/internal/verify"
 	"go.temporal.io/sdk/testsuite"
 )
 
@@ -196,6 +198,64 @@ func TestBudgetCapEmailsAndGates(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("notified %v", res.Notified)
+	}
+}
+
+func TestSecretBlocksPullRequest(t *testing.T) {
+	host := &orchestrator.FakeCodeHost{}
+	var stored int
+	res := exec(t, orchestrator.TaskWorkflowInput{TaskID: "task-sec", Title: "Fix the auth check", Diff: "AKIAIOSFODNN7EXAMPLE"}, &orchestrator.Activities{
+		Host: host,
+		FindingFn: func(ctx context.Context, taskID string, body []byte) (string, error) {
+			_ = ctx
+			_ = taskID
+			if !strings.Contains(string(body), "gitleaks") {
+				t.Fatalf("artifact %s", body)
+			}
+			stored++
+			return "memory://findings/" + taskID, nil
+		},
+	}, nil)
+	if res.Status != domain.TaskNeedsHuman || len(host.Opened) != 0 || stored != 1 {
+		t.Fatalf("%+v stored %d opened %d", res, stored, len(host.Opened))
+	}
+}
+
+func TestSemgrepFlaggedOnPR(t *testing.T) {
+	host := &orchestrator.FakeCodeHost{}
+	var fixes int
+	res := exec(t, orchestrator.TaskWorkflowInput{TaskID: "task-sg", Title: "Fix the auth check", Mode: "semgrep", Owner: "acme", RepoName: "pilot"}, &orchestrator.Activities{
+		Host: host,
+		FixFn: func(ctx context.Context, in orchestrator.RunInput) (orchestrator.RunOutput, error) {
+			_ = ctx
+			_ = in
+			fixes++
+			return orchestrator.RunOutput{OK: true}, nil
+		},
+	}, func(env *testsuite.TestWorkflowEnvironment) {
+		approvePR(env, time.Second)
+	})
+	if res.Status != domain.TaskAwaitingReview || fixes != 1 || len(host.Opened) != 1 {
+		t.Fatalf("%+v fixes %d", res, fixes)
+	}
+	if !strings.Contains(host.Opened[0].Body, "semgrep") || !strings.Contains(host.Opened[0].Body, "Risk:") {
+		t.Fatal(host.Opened[0].Body)
+	}
+}
+
+func TestCIRedFixerThenNeedsHuman(t *testing.T) {
+	host := &orchestrator.FakeCodeHost{}
+	var fixes int
+	res := exec(t, orchestrator.TaskWorkflowInput{TaskID: "task-ci", Title: "Fix the auth check", Mode: "ci-red"}, &orchestrator.Activities{
+		Host: host,
+		FixFn: func(ctx context.Context, in orchestrator.RunInput) (orchestrator.RunOutput, error) {
+			_ = ctx
+			fixes++
+			return orchestrator.RunOutput{OK: true}, nil
+		},
+	}, nil)
+	if res.Status != domain.TaskNeedsHuman || fixes != verify.DefaultFixRounds || len(host.Opened) != 0 {
+		t.Fatalf("%+v fixes %d opened %d", res, fixes, len(host.Opened))
 	}
 }
 

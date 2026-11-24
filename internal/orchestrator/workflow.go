@@ -9,6 +9,7 @@ import (
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	"github.com/chris-pasquali/engineer-factory/internal/router"
+	"github.com/chris-pasquali/engineer-factory/internal/verify"
 )
 
 // TaskWorkflowInput starts one durable workflow for one task.
@@ -30,6 +31,7 @@ type TaskWorkflowInput struct {
 	Classification string
 	BudgetCapUSD   float64
 	Labels         []string
+	Diff           string
 }
 
 // TaskWorkflowResult is the terminal view. Merged is always false.
@@ -198,21 +200,28 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 		}
 	}
 
-	verify, err := runRole(ctx, a.Verify, RunInput{TaskID: in.TaskID, Role: "implementer", Mode: in.Mode})
-	if err != nil {
-		return needsHuman(ctx, a, in.TaskID, "verify stuck", &res)
+	var report verify.Report
+	if err := workflow.ExecuteActivity(ctx, a.VerifyPipeline, verify.Input{TaskID: in.TaskID, Diff: in.Diff, Mode: in.Mode, Paths: in.Files}).Get(ctx, &report); err != nil {
+		return res, err
 	}
-	if !verify.OK {
-		_, _ = runRole(ctx, a.Fix, RunInput{TaskID: in.TaskID, Role: "fixer"})
-		verify, err = runRole(ctx, a.Verify, RunInput{TaskID: in.TaskID, Role: "implementer"})
-		if err != nil || !verify.OK {
-			return needsHuman(ctx, a, in.TaskID, "verify failed after fixer", &res)
+	fixes := 0
+	for !report.OK && report.FixerEligible && fixes < report.MaxFixRounds {
+		if _, err := runRole(ctx, a.Fix, RunInput{TaskID: in.TaskID, Role: "fixer", Mode: in.Mode}); err != nil {
+			return needsHuman(ctx, a, in.TaskID, "fixer stuck", &res)
 		}
+		fixes++
+		if err := workflow.ExecuteActivity(ctx, a.VerifyPipeline, verify.Input{TaskID: in.TaskID, Diff: in.Diff, Mode: in.Mode, Attempt: fixes, Paths: in.Files}).Get(ctx, &report); err != nil {
+			return res, err
+		}
+	}
+	_ = workflow.ExecuteActivity(ctx, a.RecordFindings, in.TaskID, report).Get(ctx, nil)
+	if report.Blocked || !report.OK {
+		return needsHuman(ctx, a, in.TaskID, report.Summary, &res)
 	}
 
 	_ = workflow.ExecuteActivity(ctx, a.Review, in.TaskID).Get(ctx, nil)
 	var summary string
-	_ = workflow.ExecuteActivity(ctx, a.Summarize, in.TaskID, impl.Summary).Get(ctx, &summary)
+	_ = workflow.ExecuteActivity(ctx, a.Summarize, in.TaskID, impl.Summary+"\n"+verify.Body(in.TaskID, report)).Get(ctx, &summary)
 
 	if !tpl.HasGate("pr_review") {
 		return needsHuman(ctx, a, in.TaskID, "pr_review missing", &res)
@@ -220,6 +229,7 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 	var pr PROutput
 	if err := workflow.ExecuteActivity(ctx, a.OpenPullRequest, PRInput{
 		Owner: in.Owner, Repo: in.RepoName, Task: in.TaskID, Head: in.Head, Base: in.Base,
+		Body: verify.Body(in.TaskID, report), Risk: report.Risk,
 	}).Get(ctx, &pr); err != nil {
 		return needsHuman(ctx, a, in.TaskID, "open pull request: "+err.Error(), &res)
 	}

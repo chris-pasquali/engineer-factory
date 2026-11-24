@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 
+	"encoding/json"
+
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	"github.com/chris-pasquali/engineer-factory/internal/router"
+	"github.com/chris-pasquali/engineer-factory/internal/verify"
 )
 
 // Activities are the side effects a task workflow may call. Nil hooks stay local and safe.
@@ -23,6 +26,8 @@ type Activities struct {
 	PRFn         func(ctx context.Context, taskID, url string) error
 	RouteFn      func(ctx context.Context, in router.Request) (router.Decision, error)
 	MailFn       func(ctx context.Context, in NotifyInput) error
+	PipeFn       func(ctx context.Context, in verify.Input) (verify.Report, error)
+	FindingFn    func(ctx context.Context, taskID string, body []byte) (string, error)
 }
 
 type GateRecord struct {
@@ -81,6 +86,8 @@ type PRInput struct {
 	Task  string
 	Head  string
 	Base  string
+	Body  string
+	Risk  string
 }
 
 type PROutput struct {
@@ -143,6 +150,24 @@ func (a *Activities) Implement(ctx context.Context, in RunInput) (RunOutput, err
 		return RunOutput{OK: false, BudgetExceeded: true, Summary: "hard budget stop"}, nil
 	}
 	return RunOutput{OK: true, Summary: "implemented"}, nil
+}
+
+func (a *Activities) VerifyPipeline(ctx context.Context, in verify.Input) (verify.Report, error) {
+	if a != nil && a.PipeFn != nil {
+		return a.PipeFn(ctx, in)
+	}
+	return verify.Run(in), nil
+}
+
+func (a *Activities) RecordFindings(ctx context.Context, taskID string, rep verify.Report) (string, error) {
+	raw, err := json.Marshal(rep)
+	if err != nil {
+		return "", err
+	}
+	if a != nil && a.FindingFn != nil {
+		return a.FindingFn(ctx, taskID, raw)
+	}
+	return "memory://findings/" + taskID, nil
 }
 
 func (a *Activities) Verify(ctx context.Context, in RunInput) (RunOutput, error) {
@@ -228,13 +253,17 @@ func (a *Activities) OpenPullRequest(ctx context.Context, in PRInput) (PROutput,
 	if a != nil && a.Host != nil {
 		host = a.Host
 	}
+	body := in.Body
+	if body == "" {
+		body = "Opened by the factory. A human merges this pull request."
+	}
 	pr, err := host.OpenPullRequest(ctx, PullRequestRequest{
 		Owner: in.Owner,
 		Repo:  in.Repo,
 		Title: in.Task,
 		Head:  in.Head,
 		Base:  in.Base,
-		Body:  "Opened by the factory. A human merges this pull request.",
+		Body:  body,
 	})
 	if err != nil {
 		return PROutput{}, err
