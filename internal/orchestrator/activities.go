@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
+	"github.com/chris-pasquali/engineer-factory/internal/notify"
 	"github.com/chris-pasquali/engineer-factory/internal/router"
 	"github.com/chris-pasquali/engineer-factory/internal/verify"
 )
@@ -28,6 +29,7 @@ type Activities struct {
 	MailFn       func(ctx context.Context, in NotifyInput) error
 	PipeFn       func(ctx context.Context, in verify.Input) (verify.Report, error)
 	FindingFn    func(ctx context.Context, taskID string, body []byte) (string, error)
+	Notifier     *notify.Service
 }
 
 type GateRecord struct {
@@ -121,6 +123,10 @@ func (a *Activities) NotifyBudget(ctx context.Context, in NotifyInput) (string, 
 		if err := a.MailFn(ctx, in); err != nil {
 			return "unsent", nil
 		}
+		return "sent", nil
+	}
+	d := a.notice().Dispatch(ctx, notify.Event{TaskID: in.TaskID, Kind: "budget", Body: in.Body})
+	if d.Email == "sent" {
 		return "sent", nil
 	}
 	return "unsent", nil
@@ -245,7 +251,15 @@ func (a *Activities) Notify(ctx context.Context, in NotifyInput) error {
 	if a != nil && a.NotifyFn != nil {
 		return a.NotifyFn(ctx, in)
 	}
+	a.notice().Dispatch(ctx, notify.Event{TaskID: in.TaskID, Kind: in.Kind, Body: in.Body})
 	return nil
+}
+
+func (a *Activities) notice() *notify.Service {
+	if a != nil && a.Notifier != nil {
+		return a.Notifier
+	}
+	return notify.Disabled()
 }
 
 func (a *Activities) OpenPullRequest(ctx context.Context, in PRInput) (PROutput, error) {

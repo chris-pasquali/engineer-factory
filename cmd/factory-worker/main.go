@@ -9,6 +9,7 @@ import (
 	"go.temporal.io/sdk/worker"
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
+	"github.com/chris-pasquali/engineer-factory/internal/notify"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
@@ -46,7 +47,8 @@ func main() {
 		PRFn: func(ctx context.Context, taskID, url string) error {
 			return st.SetPullRequest(ctx, taskID, url)
 		},
-		Host: host,
+		Host:     host,
+		Notifier: notifierFromEnv(),
 	}
 
 	w := worker.New(tc, taskQueue, worker.Options{})
@@ -64,4 +66,22 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
+}
+
+func notifierFromEnv() *notify.Service {
+	email := notify.SMTPConfig{
+		Host: os.Getenv("FACTORY_SMTP_HOST"), Port: envOr("FACTORY_SMTP_PORT", "587"),
+		Username: os.Getenv("FACTORY_SMTP_USER"), Password: os.Getenv("FACTORY_SMTP_PASSWORD"),
+		From: os.Getenv("FACTORY_SMTP_FROM"), To: os.Getenv("FACTORY_SMTP_TO"),
+	}
+	tg := notify.TelegramConfig{BotToken: os.Getenv("FACTORY_TELEGRAM_BOT_TOKEN"), ChatID: os.Getenv("FACTORY_TELEGRAM_CHAT_ID")}
+	svc := notify.New(email, tg)
+	svc.Operator = os.Getenv("FACTORY_OPERATOR_EMAIL")
+	svc.BaseURL = os.Getenv("FACTORY_URL")
+	if email.Enabled() {
+		log.Printf("notifications: email on, telegram=%t", tg.Enabled())
+	} else {
+		log.Printf("notifications: smtp not configured; email skipped, telegram=%t", tg.Enabled())
+	}
+	return svc
 }

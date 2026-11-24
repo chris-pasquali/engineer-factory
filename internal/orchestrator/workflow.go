@@ -239,6 +239,7 @@ func TaskWorkflow(ctx workflow.Context, in TaskWorkflowInput) (TaskWorkflowResul
 		return res, err
 	}
 	_ = workflow.ExecuteActivity(ctx, a.RecordGate, GateRecord{TaskID: in.TaskID, Type: "pr_review", Prompt: summary}).Get(ctx, nil)
+	_ = workflow.ExecuteActivity(ctx, a.Notify, NotifyInput{TaskID: in.TaskID, Kind: "pr_ready", Body: pr.URL}).Get(ctx, nil)
 
 	dec, why := waitPRReview(ctx, cancelCh, &res)
 	if why == "cancelled" {
@@ -276,6 +277,7 @@ func budgetGate(ctx workflow.Context, a *Activities, cancelCh workflow.ReceiveCh
 func needsHuman(ctx workflow.Context, a *Activities, taskID, reason string, res *TaskWorkflowResult) (TaskWorkflowResult, error) {
 	_ = workflow.ExecuteActivity(ctx, a.TransitionTask, taskID, domain.TaskNeedsHuman).Get(ctx, nil)
 	_ = workflow.ExecuteActivity(ctx, a.RecordGate, GateRecord{TaskID: taskID, Type: "outcome_review", Prompt: reason}).Get(ctx, nil)
+	_ = workflow.ExecuteActivity(ctx, a.Notify, NotifyInput{TaskID: taskID, Kind: "needs_human", Body: reason}).Get(ctx, nil)
 	if res == nil {
 		res = &TaskWorkflowResult{}
 	}
@@ -345,6 +347,7 @@ func runRole(ctx workflow.Context, activity any, in RunInput) (RunOutput, error)
 func waitGate(ctx workflow.Context, cancelCh workflow.ReceiveChannel, taskID, gate string, sla time.Duration, res *TaskWorkflowResult) (GateDecision, string) {
 	var a *Activities
 	_ = workflow.ExecuteActivity(ctx, a.RecordGate, GateRecord{TaskID: taskID, Type: gate}).Get(ctx, nil)
+	_ = workflow.ExecuteActivity(ctx, a.Notify, NotifyInput{TaskID: taskID, Kind: gate, Body: "waiting"}).Get(ctx, nil)
 	ch := workflow.GetSignalChannel(ctx, SignalGate)
 	timerCtx, cancel := workflow.WithCancel(ctx)
 	defer cancel()
