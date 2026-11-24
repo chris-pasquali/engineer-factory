@@ -2,13 +2,18 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 
 	"github.com/chris-pasquali/engineer-factory/internal/api"
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
+	"github.com/chris-pasquali/engineer-factory/internal/notify"
+	"github.com/chris-pasquali/engineer-factory/internal/ops"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
@@ -113,5 +118,63 @@ func TestKillSwitchRequiresReason(t *testing.T) {
 	srv.Handler().ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("kill: %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+type recSender struct{ n int }
+
+func (r *recSender) Name() string  { return "rec" }
+func (r *recSender) Enabled() bool { return true }
+func (r *recSender) Send(context.Context, string, string) error {
+	r.n++
+	return nil
+}
+
+func TestReadyIsSeparateFromLiveness(t *testing.T) {
+	srv := api.NewServer(store.NewMemory(), &orchestrator.MemoryStarter{}, "t", "s")
+	rec := &recSender{}
+	srv.Notifier = notify.New(rec, nil)
+	srv.Ready = func(context.Context) error { return fmt.Errorf("postgres down") }
+
+	live := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, live)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("healthz %d", rr.Code)
+	}
+	ready := httptest.NewRequest(http.MethodGet, "/readyz", nil)
+	rr = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, ready)
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("readyz %d %s", rr.Code, rr.Body.String())
+	}
+	if rec.n != 1 {
+		t.Fatalf("alerts %d", rec.n)
+	}
+}
+
+func TestKillSwitchPersistsInFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kill.json")
+	book, err := ops.OpenFileBook(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := api.NewServer(store.NewMemory(), &orchestrator.MemoryStarter{}, "t", "s")
+	srv.Kills = book
+	ops.SetActive(book)
+	req := httptest.NewRequest(http.MethodPost, "/v1/controls/kill", bytes.NewReader([]byte(`{"scope":"global","reason":"stop spend"}`)))
+	req.Header.Set("Authorization", "Bearer t")
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("kill %d %s", rr.Code, rr.Body.String())
+	}
+	again, err := ops.OpenFileBook(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kills, err := again.List(context.Background())
+	if err != nil || len(kills) != 1 {
+		t.Fatalf("%+v %v", kills, err)
 	}
 }

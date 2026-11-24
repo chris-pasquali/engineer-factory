@@ -1,0 +1,11 @@
+workflow: container-step
+version: 1
+roles: [implementer, verifier]
+steps:
+  - id: implement
+    role: implementer
+  - id: scan
+    type: custom
+    image: ghcr.io/chris-pasquali/factory-step:1
+  - id: pr-review
+    gate: pr_review

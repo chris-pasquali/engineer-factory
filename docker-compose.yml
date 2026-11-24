@@ -26,6 +26,11 @@ services:
       - "9001:9001"
     volumes:
       - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   minio-init:
     image: minio/mc:latest
     depends_on:
@@ -34,7 +39,10 @@ services:
       /bin/sh -c "
       sleep 3;
       mc alias set local http://minio:9000 $${MINIO_ROOT_USER:-factoryminio} $${MINIO_ROOT_PASSWORD:-factoryminio} &&
-      mc mb --ignore-existing local/$${MINIO_BUCKET:-factory-artifacts}
+      mc mb --ignore-existing local/$${MINIO_BUCKET:-factory-artifacts} &&
+      mc version enable local/$${MINIO_BUCKET:-factory-artifacts} &&
+      mc mb --ignore-existing local/factory-backups &&
+      mc version enable local/factory-backups
       "
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-factoryminio}

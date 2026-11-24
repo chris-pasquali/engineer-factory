@@ -16,7 +16,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M5** Router | Difficulty, tiers, escalation, virtual-key budgets | Merged |
 | **M6** Verification | Sandbox checks, scanners, fixer loop, PR findings | Merged |
 | **M7** Notifications | Email and Telegram for gates, budget, and reminders | Merged |
-| **M8** Dashboard | Tasks, gates, cost, routing, workflow review | This branch |
+| **M8** Dashboard | Tasks, gates, cost, routing, workflow review | Merged |
+| **M9** Ops | Backups, retention, persistent kill switch, exit bar | This branch |
 
 ## Quick start
 
@@ -155,6 +156,18 @@ No SMTP server or Telegram bot is configured in CI, so delivery is **not** verif
 Next.js app in `services/dashboard`. Sample pages cover overview (NeedsHuman), tasks, approvals (`pr_review`, `plan_approval`, `ask_human`), usage, providers, routing/budgets, and workflows. Sign-in stores the existing factory bearer token in the tab. Workflows must keep `pr_review`, cannot contain a merge step, and custom steps are container images. Activation is propose, then a second acknowledgement. The kill switch posts `/v1/controls/kill` and does not merge.
 
 `npm test` covers the workflow rules, the merge refusal, and the authenticated post helper. The UI screenshots in the pull request are of the sample data. Sign-in stores the factory bearer token for the tab. Approve, answer, and kill-switch actions POST through `/api/factory` to `FACTORY_API_URL`. That URL, Langfuse, and a live operator session were **not** required for the tests.
+
+## M9 — ops hardening
+
+`make exit-bar` prints the MVP checklist. Offline checks cover concurrency (3 running per repo, 10 open PRs per team), 30-day retention, the kill switch returning gateway 403, the backup RPO/RTO budget, no merge call, confidential-by-default, a blocking secret finding, the `container-step` workflow, paired migrations, and the container/secrets review. Live GitHub, Langfuse, a real Postgres restore, and LiteLLM key revocation stay **unverified**.
+
+Runbook: [`docs/ops-runbook.md`](docs/ops-runbook.md). Command corrections against the operator manual: [`docs/operator-commands.md`](docs/operator-commands.md).
+
+```bash
+factory kill global on --reason "stop spend"
+factory kill global off
+make kill-all
+```
 
 ## M0 spike
 

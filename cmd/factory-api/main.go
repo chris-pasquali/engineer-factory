@@ -11,6 +11,7 @@ import (
 
 	"github.com/chris-pasquali/engineer-factory/internal/api"
 	"github.com/chris-pasquali/engineer-factory/internal/auth"
+	"github.com/chris-pasquali/engineer-factory/internal/ops"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
@@ -59,6 +60,10 @@ func main() {
 	webhookSecret := envOr("GITHUB_WEBHOOK_SECRET", "dev-webhook-secret-change-me")
 	addr := envOr("FACTORY_API_ADDR", ":8080")
 	srv := api.NewServer(st, starter, adminToken, webhookSecret)
+	book := &ops.SQLBook{Pool: st.Pool()}
+	ops.SetActive(book)
+	srv.Kills = book
+	srv.Ready = func(ctx context.Context) error { return st.Pool().Ping(ctx) }
 	log.Printf("factory-api listening on %s (github webhook secret configured=%t)", addr, webhookSecret != "")
 	if err := srv.ListenAndServe(addr); err != nil {
 		log.Fatal(err)

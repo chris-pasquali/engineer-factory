@@ -25,6 +25,7 @@ func main() {
 	taskCmd := &cobra.Command{Use: "task", Short: "Task operations"}
 	taskCmd.AddCommand(taskCreateCmd(), taskStatusCmd(), taskListCmd(), taskCancelCmd(), taskInboxCmd())
 	root.AddCommand(taskCmd)
+	root.AddCommand(killCmd())
 
 	if err := root.Execute(); err != nil {
 		os.Exit(1)
@@ -106,6 +107,52 @@ func taskCancelCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func killCmd() *cobra.Command {
+	var reason string
+	cmd := &cobra.Command{
+		Use:   "kill [global|repo] [on|off]",
+		Short: "Turn the persistent kill switch on or off",
+		Args:  cobra.RangeArgs(2, 3),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			scope := "global"
+			action := args[len(args)-1]
+			if args[0] == "repo" {
+				if len(args) != 3 {
+					return fmt.Errorf("usage: factory kill repo owner/name on|off")
+				}
+				scope = args[1]
+			} else if args[0] != "global" || len(args) != 2 {
+				return fmt.Errorf("usage: factory kill global on|off")
+			}
+			if action != "on" && action != "off" {
+				return fmt.Errorf("expected on or off")
+			}
+			body := map[string]any{"scope": scope, "clear": action == "off", "reason": reason, "actor": "cli"}
+			if action == "on" && stringsTrim(reason) == "" {
+				return fmt.Errorf("--reason is required to turn a kill switch on")
+			}
+			var out map[string]string
+			if err := apiJSON(cmd, http.MethodPost, "/v1/controls/kill", body, &out); err != nil {
+				return err
+			}
+			fmt.Printf("%s\t%s\n", out["scope"], out["status"])
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&reason, "reason", "", "why spend should stop")
+	return cmd
+}
+
+func stringsTrim(s string) string {
+	for len(s) > 0 && (s[0] == ' ' || s[0] == '\t') {
+		s = s[1:]
+	}
+	for len(s) > 0 && (s[len(s)-1] == ' ' || s[len(s)-1] == '\t') {
+		s = s[:len(s)-1]
+	}
+	return s
 }
 
 func taskInboxCmd() *cobra.Command {

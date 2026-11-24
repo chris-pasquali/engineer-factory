@@ -27,7 +27,7 @@ func TestOverlapSerializes(t *testing.T) {
 }
 
 func TestShippedWorkflowsRequirePRReview(t *testing.T) {
-	for _, name := range []string{"standard", "plan-then-execute"} {
+	for _, name := range []string{"standard", "plan-then-execute", "container-step"} {
 		t.Run(name, func(t *testing.T) {
 			tpl, err := orchestrator.LoadTemplate(name)
 			if err != nil {

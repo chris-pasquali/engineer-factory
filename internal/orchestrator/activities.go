@@ -8,6 +8,7 @@ import (
 
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	"github.com/chris-pasquali/engineer-factory/internal/notify"
+	"github.com/chris-pasquali/engineer-factory/internal/ops"
 	"github.com/chris-pasquali/engineer-factory/internal/router"
 	"github.com/chris-pasquali/engineer-factory/internal/verify"
 )
@@ -220,6 +221,9 @@ func (a *Activities) Rebase(ctx context.Context, in RunInput) (RebaseOutput, err
 func (a *Activities) CheckCapacity(ctx context.Context, in CapacityInput) (CapacityOutput, error) {
 	if a != nil && a.CapacityFn != nil {
 		return a.CapacityFn(ctx, in)
+	}
+	if ops.SpendStopped() {
+		return CapacityOutput{Admit: false, Reason: "kill switch"}, nil
 	}
 	out := CapacityOutput{Admit: Admit(in.Running, in.OpenPRs)}
 	if !out.Admit {
