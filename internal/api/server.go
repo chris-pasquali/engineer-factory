@@ -10,6 +10,7 @@ import (
 	"github.com/chris-pasquali/engineer-factory/internal/auth"
 	"github.com/chris-pasquali/engineer-factory/internal/domain"
 	githubintake "github.com/chris-pasquali/engineer-factory/internal/intake/github"
+	"github.com/chris-pasquali/engineer-factory/internal/notify"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
@@ -20,6 +21,7 @@ type Server struct {
 	Starter       orchestrator.WorkflowStarter
 	AdminToken    string
 	WebhookSecret string
+	Notifier      *notify.Service
 	Mux           *http.ServeMux
 	GitHubHandler http.Handler
 }
@@ -170,6 +172,9 @@ func (s *Server) handleGates(w http.ResponseWriter, r *http.Request) {
 	}
 	if sig, ok := s.Starter.(orchestrator.WorkflowSignals); ok {
 		_ = sig.SignalGate(r.Context(), g.TaskID, g.Type, req.Decision)
+	}
+	if s.Notifier != nil {
+		s.Notifier.Ack(g.TaskID, g.Type)
 	}
 	writeJSON(w, http.StatusOK, g)
 }

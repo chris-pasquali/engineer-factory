@@ -14,7 +14,8 @@ Design: [`docs/factory-design.md`](docs/factory-design.md) · Build plan: [`docs
 | **M3** Runner | Sandbox runner, egress allowlist, adapters, MinIO artifacts | Merged |
 | **M4** Orchestration | One Temporal workflow per task, gates, SLAs, open PR | Merged |
 | **M5** Router | Difficulty, tiers, escalation, virtual-key budgets | Merged |
-| **M6** Verification | Sandbox checks, scanners, fixer loop, PR findings | This branch |
+| **M6** Verification | Sandbox checks, scanners, fixer loop, PR findings | Merged |
+| **M7** Notifications | Email and Telegram for gates, budget, and reminders | This branch |
 
 ## Quick start
 
@@ -139,6 +140,14 @@ Before a pull request, the workflow runs setup, build, lint, typecheck, test, di
 Blocking policy: a secret, or a critical OSV/Trivy finding, stops the pull request. A Semgrep high finding gets one fixer round, then the PR opens flagged. Code-host CI red gets two fixer rounds, then `needs_human`. `factory repo init` drafts `factory.yaml` with classification `confidential` and does not call GitHub. The sandbox image prefers `.devcontainer` when that file is present.
 
 Scanner binaries and Docker are not required. The pipeline pattern-matches the diff. A live gitleaks/Semgrep/OSV/Trivy run and a GitHub check-run subscription were **not** executed.
+
+## M7 — notifications
+
+Email is the always-on channel when `FACTORY_SMTP_HOST`, `FACTORY_SMTP_FROM`, and `FACTORY_SMTP_TO` are set. Telegram is sent only when `FACTORY_TELEGRAM_BOT_TOKEN` and `FACTORY_TELEGRAM_CHAT_ID` are both set; otherwise that channel is skipped. Events: gate open, `ask_human`, `needs_human`, budget, PR ready, gate SLA (4h), ask-human SLA (2h), and the 2-day PR reminder.
+
+Messages are redacted (cloud keys, `ghp_` tokens, bearer tokens, private keys) before send. The SMTP password and the bot token are not copied into the body. The same task and signal is deduped for an hour. More than 10 sends in a minute are dropped. Answering a gate acknowledges that signal. Links include the task id for MCP.
+
+No SMTP server or Telegram bot is configured in CI, so delivery is **not** verified. Tests use an in-memory sender and `httptest`.
 
 ## M0 spike
 
