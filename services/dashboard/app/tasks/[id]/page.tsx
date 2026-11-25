@@ -21,7 +21,7 @@ export default function TaskDetail({ params }: { params: { id: string } }) {
         <Card className="mb-6">
           <CardContent className="py-4 text-sm">
             Pull request:{" "}
-            <a className="font-medium underline-offset-4 hover:underline" href={task.prUrl}>
+            <a className="break-all font-medium underline-offset-4 hover:underline" href={task.prUrl}>
               {task.prUrl}
             </a>
             . A person merges this on GitHub. This page has no merge button.

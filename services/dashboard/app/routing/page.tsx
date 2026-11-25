@@ -9,7 +9,7 @@ export default function RoutingPage() {
         title="Routing and budgets"
         description="The factory picks a cheaper model first and steps up if the work fails. There is no default per-task cap. Hitting a hard cap opens the budget gate. Tiers come from routing/tiers.yaml."
       />
-      <pre className="mb-4 overflow-auto rounded-lg border bg-card p-4 text-sm">{routingYaml}</pre>
+      <pre className="mb-4 rounded-lg border bg-card p-4 text-sm">{routingYaml}</pre>
       <Table>
         <TableHeader>
           <TableRow>
@@ -20,24 +20,24 @@ export default function RoutingPage() {
         </TableHeader>
         <TableBody>
           <TableRow>
-            <TableCell>T0</TableCell>
-            <TableCell>chores, self-hosted</TableCell>
-            <TableCell>$0.10</TableCell>
+            <TableCell data-label="Tier">T0</TableCell>
+            <TableCell data-label="Used for">chores, self-hosted</TableCell>
+            <TableCell data-label="Run budget">$0.10</TableCell>
           </TableRow>
           <TableRow>
-            <TableCell>T1</TableCell>
-            <TableCell>default implementer</TableCell>
-            <TableCell>$2.00</TableCell>
+            <TableCell data-label="Tier">T1</TableCell>
+            <TableCell data-label="Used for">default implementer</TableCell>
+            <TableCell data-label="Run budget">$2.00</TableCell>
           </TableRow>
           <TableRow>
-            <TableCell>T2</TableCell>
-            <TableCell>escalation</TableCell>
-            <TableCell>from the task cap</TableCell>
+            <TableCell data-label="Tier">T2</TableCell>
+            <TableCell data-label="Used for">escalation</TableCell>
+            <TableCell data-label="Run budget">from the task cap</TableCell>
           </TableRow>
           <TableRow>
-            <TableCell>T3</TableCell>
-            <TableCell>planner and complex work</TableCell>
-            <TableCell>from the task cap</TableCell>
+            <TableCell data-label="Tier">T3</TableCell>
+            <TableCell data-label="Used for">planner and complex work</TableCell>
+            <TableCell data-label="Run budget">from the task cap</TableCell>
           </TableRow>
         </TableBody>
       </Table>
