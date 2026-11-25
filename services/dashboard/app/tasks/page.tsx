@@ -1,25 +1,44 @@
 import Link from "next/link";
 import { tasks } from "../../lib/fixtures";
+import { EmptyState } from "../../components/EmptyState";
+import { PageHeader } from "../../components/PageHeader";
+import { StatusBadge } from "../../components/StatusBadge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 
 export default function TasksPage() {
   return (
     <>
-      <h1>Tasks</h1>
-      <table>
-        <thead>
-          <tr><th>Title</th><th>Status</th><th>Tier</th><th>Repo</th></tr>
-        </thead>
-        <tbody>
-          {tasks.map((t) => (
-            <tr key={t.id}>
-              <td><Link href={`/tasks/${t.id}`}>{t.title}</Link></td>
-              <td className={t.status === "needs_human" ? "needs" : undefined}>{t.status}</td>
-              <td>{t.tier}</td>
-              <td>{t.repo}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <PageHeader title="Tasks" description="Every request the factory is working on. A person still merges the pull request on GitHub." />
+      {tasks.length === 0 ? (
+        <EmptyState>No tasks yet. Label a GitHub issue factory, or create one from the command line.</EmptyState>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>What</TableHead>
+              <TableHead>Where it stands</TableHead>
+              <TableHead>Model tier</TableHead>
+              <TableHead>Repository</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {tasks.map((t) => (
+              <TableRow key={t.id}>
+                <TableCell>
+                  <Link href={`/tasks/${t.id}`} className="font-medium underline-offset-4 hover:underline">
+                    {t.title}
+                  </Link>
+                </TableCell>
+                <TableCell>
+                  <StatusBadge status={t.status} />
+                </TableCell>
+                <TableCell>{t.tier}</TableCell>
+                <TableCell>{t.repo}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </>
   );
 }

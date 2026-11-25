@@ -1,20 +1,46 @@
 import { routingYaml } from "../../lib/fixtures";
+import { PageHeader } from "../../components/PageHeader";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table";
 
 export default function RoutingPage() {
   return (
     <>
-      <h1>Routing and budgets</h1>
-      <p>There is no default per-task cap. A hard cap opens the budget gate. Tiers come from routing/tiers.yaml.</p>
-      <pre className="card">{routingYaml}</pre>
-      <table>
-        <thead><tr><th>Tier</th><th>Use</th><th>Run budget</th></tr></thead>
-        <tbody>
-          <tr><td>T0</td><td>chores, self-hosted</td><td>$0.10</td></tr>
-          <tr><td>T1</td><td>default implementer</td><td>$2.00</td></tr>
-          <tr><td>T2</td><td>escalation</td><td>from the task cap</td></tr>
-          <tr><td>T3</td><td>planner and complex work</td><td>from the task cap</td></tr>
-        </tbody>
-      </table>
+      <PageHeader
+        title="Routing and budgets"
+        description="The factory picks a cheaper model first and steps up if the work fails. There is no default per-task cap. Hitting a hard cap opens the budget gate. Tiers come from routing/tiers.yaml."
+      />
+      <pre className="mb-4 overflow-auto rounded-lg border bg-card p-4 text-sm">{routingYaml}</pre>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Tier</TableHead>
+            <TableHead>Used for</TableHead>
+            <TableHead>Run budget</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell>T0</TableCell>
+            <TableCell>chores, self-hosted</TableCell>
+            <TableCell>$0.10</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>T1</TableCell>
+            <TableCell>default implementer</TableCell>
+            <TableCell>$2.00</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>T2</TableCell>
+            <TableCell>escalation</TableCell>
+            <TableCell>from the task cap</TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell>T3</TableCell>
+            <TableCell>planner and complex work</TableCell>
+            <TableCell>from the task cap</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
     </>
   );
 }
