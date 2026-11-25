@@ -1,8 +1,6 @@
-# Operator command reconciliation (M0–M8)
+# Operator command reconciliation (M0–M9)
 
-The store copy of `factory-operator-manual.md` still marks several commands as *available once Mx ships*. Those milestones are merged. This file is the command list that matches the repo. The store manual was not edited.
-
-`make up` starts Postgres, MinIO, LiteLLM, Temporal, and Temporal UI. It does not start Langfuse, Mailhog, the API, the worker, or the dashboard. API and worker images are behind the Compose profile `full`. The dashboard is `npm run dev` in `services/dashboard` (port 3310). Health is `GET /healthz` (process up) and `GET /readyz` (dependencies). There is no `/health` route.
+Phase 1 M0–M9 is merged. The store operator manual matches these commands. `make up` starts Postgres, MinIO, LiteLLM, Temporal, and Temporal UI. It does not start Langfuse, Mailhog, the API, the worker, or the dashboard. API and worker images are behind the Compose profile `full`. The dashboard is `npm run dev` in `services/dashboard` (port 3310). Health is `GET /healthz` (process up) and `GET /readyz` (dependencies). There is no `/health` route.
 
 | Manual text | What shipped |
 |---|---|
@@ -17,4 +15,4 @@ The store copy of `factory-operator-manual.md` still marks several commands as *
 | `make up` includes Langfuse, Mailhog, api, worker, runner, mcp, dashboard | See the first paragraph. |
 | Dashboard “Test connection” for providers | Not built. The providers page edits name and kind locally. |
 
-Gates the API and workflow know: `plan_approval`, `ask_human`, `budget`, `pr_review`. `outcome_review` is named in the manual and is not a separate gate type in the workflow.
+Gates the workflow opens: `plan_approval`, `ask_human`, `budget`, `pr_review`, and `outcome_review` (recorded when a task moves to `needs_human`). Answer `outcome_review` with the same gate POST, the dashboard, or MCP. It is not a CLI subcommand.
