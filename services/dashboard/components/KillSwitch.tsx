@@ -16,13 +16,13 @@ export function KillSwitch() {
         <CardDescription>This pauses new model spend. It does not merge or close a pull request.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <Input
             aria-label="Kill reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Why are you stopping spend?"
-            className="max-w-sm"
+            className="sm:max-w-sm"
           />
           <Button
             type="button"

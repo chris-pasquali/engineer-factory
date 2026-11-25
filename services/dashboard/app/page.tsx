@@ -46,7 +46,7 @@ export default function OverviewPage() {
           {needs.map((t) => (
             <li key={t.id}>
               <Link href={`/tasks/${t.id}`} className="flex items-start justify-between gap-3 rounded-lg border bg-card px-4 py-3 hover:bg-muted/50">
-                <span>
+                <span className="min-w-0">
                   <span className="font-medium">{t.title}</span>
                   <span className="mt-1 block text-sm text-muted-foreground">{t.summary}</span>
                 </span>

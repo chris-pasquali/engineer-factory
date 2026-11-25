@@ -32,13 +32,13 @@ export default function ProvidersPage() {
           <TableBody>
             {rows.map((p) => (
               <TableRow key={p.name}>
-                <TableCell>{p.name}</TableCell>
-                <TableCell>{p.kind}</TableCell>
-                <TableCell>{p.approved ? "yes" : "no"}</TableCell>
-                <TableCell>{p.selfHosted ? "yes" : "no"}</TableCell>
-                <TableCell>{p.secretRef || "—"}</TableCell>
-                <TableCell>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setRows(rows.filter((r) => r.name !== p.name))}>
+                <TableCell data-label="Name">{p.name}</TableCell>
+                <TableCell data-label="Kind">{p.kind}</TableCell>
+                <TableCell data-label="Approved">{p.approved ? "yes" : "no"}</TableCell>
+                <TableCell data-label="Self-hosted">{p.selfHosted ? "yes" : "no"}</TableCell>
+                <TableCell data-label="Secret reference">{p.secretRef || "—"}</TableCell>
+                <TableCell data-label="">
+                  <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setRows(rows.filter((r) => r.name !== p.name))}>
                     Remove
                   </Button>
                 </TableCell>
@@ -47,13 +47,13 @@ export default function ProvidersPage() {
           </TableBody>
         </Table>
       )}
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Input aria-label="Provider name" value={name} onChange={(e) => setName(e.target.value)} placeholder="name" className="max-w-xs" />
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <Input aria-label="Provider name" value={name} onChange={(e) => setName(e.target.value)} placeholder="name" className="sm:max-w-xs" />
         <select
           aria-label="Provider kind"
           value={kind}
           onChange={(e) => setKind(e.target.value)}
-          className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+          className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-base sm:w-auto sm:text-sm"
         >
           <option>anthropic</option>
           <option>openai</option>
@@ -62,6 +62,7 @@ export default function ProvidersPage() {
         </select>
         <Button
           type="button"
+          className="w-full sm:w-auto"
           onClick={() => {
             const trimmed = name.trim();
             if (!trimmed || rows.some((r) => r.name === trimmed)) return;

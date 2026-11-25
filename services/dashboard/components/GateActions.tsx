@@ -26,11 +26,12 @@ export function GateActions({ gate }: { gate: Gate }) {
         {gate.type === "ask_human" ? (
           <Textarea aria-label="Answer" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} className="mb-3" />
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
           {decisions.map((decision) => (
             <Button
               key={decision}
               type="button"
+              className="w-full sm:w-auto"
               variant={decision === "rejected" ? "outline" : "default"}
               onClick={() => {
                 if (decision === "answered" && !comment.trim()) {

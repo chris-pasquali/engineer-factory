@@ -35,7 +35,7 @@ export default function WorkflowsPage() {
       ) : (
         <p className="mt-3 text-sm text-primary">YAML passes the factory checks.</p>
       )}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Button
           type="button"
           onClick={() => {
@@ -46,9 +46,11 @@ export default function WorkflowsPage() {
         >
           Propose
         </Button>
-        <div className="flex items-center gap-2">
-          <Checkbox id="ack" checked={ack} onCheckedChange={(value) => setAck(value === true)} />
-          <Label htmlFor="ack">I reviewed this diff</Label>
+        <div className="flex min-h-11 items-center gap-3">
+          <Checkbox id="ack" className="h-5 w-5" checked={ack} onCheckedChange={(value) => setAck(value === true)} />
+          <Label htmlFor="ack" className="text-base sm:text-sm">
+            I reviewed this diff
+          </Label>
         </div>
         <Button
           type="button"
@@ -63,7 +65,7 @@ export default function WorkflowsPage() {
         </Button>
         <span className="text-sm text-muted-foreground">Status: {state.status}</span>
       </div>
-      {state.proposed ? <pre className="mt-4 overflow-auto rounded-lg border bg-card p-4 text-sm">{state.proposed}</pre> : null}
+      {state.proposed ? <pre className="mt-4 rounded-lg border bg-card p-4 text-sm">{state.proposed}</pre> : null}
       {message ? <p className="mt-3 text-sm">{message}</p> : null}
     </>
   );

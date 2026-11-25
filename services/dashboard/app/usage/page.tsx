@@ -26,10 +26,10 @@ export default function UsagePage() {
           <TableBody>
             {usage.map((row) => (
               <TableRow key={row.model}>
-                <TableCell>{row.provider}</TableCell>
-                <TableCell>{row.model}</TableCell>
-                <TableCell>{row.tokens}</TableCell>
-                <TableCell>{row.usd.toFixed(2)}</TableCell>
+                <TableCell data-label="Provider">{row.provider}</TableCell>
+                <TableCell data-label="Model">{row.model}</TableCell>
+                <TableCell data-label="Tokens">{row.tokens}</TableCell>
+                <TableCell data-label="USD">{row.usd.toFixed(2)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

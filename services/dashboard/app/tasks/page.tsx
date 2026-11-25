@@ -24,16 +24,16 @@ export default function TasksPage() {
           <TableBody>
             {tasks.map((t) => (
               <TableRow key={t.id}>
-                <TableCell>
+                <TableCell data-label="What">
                   <Link href={`/tasks/${t.id}`} className="font-medium underline-offset-4 hover:underline">
                     {t.title}
                   </Link>
                 </TableCell>
-                <TableCell>
+                <TableCell data-label="Where it stands">
                   <StatusBadge status={t.status} />
                 </TableCell>
-                <TableCell>{t.tier}</TableCell>
-                <TableCell>{t.repo}</TableCell>
+                <TableCell data-label="Model tier">{t.tier}</TableCell>
+                <TableCell data-label="Repository">{t.repo}</TableCell>
               </TableRow>
             ))}
           </TableBody>
