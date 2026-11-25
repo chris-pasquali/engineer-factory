@@ -1,24 +1,29 @@
-import Link from "next/link";
+"use client";
 
-const links = [
-  ["/", "Overview"],
-  ["/tasks", "Tasks"],
-  ["/inbox", "Approvals"],
-  ["/usage", "Usage"],
-  ["/providers", "Providers"],
-  ["/routing", "Routing"],
-  ["/workflows", "Workflows"],
-  ["/login", "Sign in"],
-];
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { navItems } from "@/lib/labels";
+import { cn } from "@/lib/utils";
 
 export function Nav() {
+  const path = usePathname();
   return (
-    <nav>
-      {links.map(([href, label]) => (
-        <Link key={href} href={href}>
-          {label}
-        </Link>
-      ))}
+    <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-col md:px-3" aria-label="Sections">
+      {navItems.map((item) => {
+        const active = item.href === "/" ? path === "/" : path === item.href || path.startsWith(`${item.href}/`);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={cn(
+              "whitespace-nowrap rounded-md px-3 py-2 text-sm",
+              active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
