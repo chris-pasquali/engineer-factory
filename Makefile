@@ -1,8 +1,11 @@
 SHELL := /bin/bash
-.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test acceptance exit-bar kill-all backup bootstrap sandbox
+.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test acceptance exit-bar kill-all backup bootstrap sandbox setup
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
+
+setup: ## Prompt for secrets and write .env without printing them
+	go run ./cmd/factory setup
 
 bootstrap: ## Copy .env.example, check Docker, print the three required secrets
 	bash scripts/bootstrap.sh
