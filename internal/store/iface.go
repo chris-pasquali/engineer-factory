@@ -18,6 +18,9 @@ type TaskRepository interface {
 	SetTemporalWorkflowID(ctx context.Context, taskID, workflowID string) error
 	AppendEvent(ctx context.Context, taskID, typ, actor string, payload map[string]any) error
 	ListEvents(ctx context.Context, taskID string, limit int) ([]domain.TaskEvent, error)
+	ListRuns(ctx context.Context, taskID string) ([]domain.Run, error)
+	ListUsageByTask(ctx context.Context, taskID string) ([]domain.UsageLedgerEntry, error)
+	ListGatesByTask(ctx context.Context, taskID string) ([]domain.Gate, error)
 	InsertUsage(ctx context.Context, e domain.UsageLedgerEntry) error
 	SetAdminTokenHash(ctx context.Context, hash string) error
 	LookupTokenHash(ctx context.Context) (string, error)

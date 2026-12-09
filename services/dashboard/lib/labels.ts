@@ -1,6 +1,7 @@
 export const navItems = [
   { href: "/", label: "Needs you" },
   { href: "/tasks", label: "Tasks" },
+  { href: "/pipeline", label: "Pipeline" },
   { href: "/inbox", label: "Approvals" },
   { href: "/usage", label: "Cost" },
   { href: "/providers", label: "Providers" },
@@ -17,6 +18,19 @@ const statusLabels: Record<string, string> = {
 
 export function labelStatus(status: string): string {
   return statusLabels[status] ?? status;
+}
+
+const stageStateLabels: Record<string, string> = {
+  pending: "Pending",
+  running: "Running",
+  passed: "Passed",
+  failed: "Failed",
+  skipped: "Skipped",
+  waiting: "Waiting",
+};
+
+export function labelStageState(state: string): string {
+  return stageStateLabels[state] ?? state;
 }
 
 const gateLabels: Record<string, string> = {

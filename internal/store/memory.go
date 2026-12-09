@@ -17,6 +17,7 @@ type Memory struct {
 	repos       map[string]*domain.Repo // by id
 	reposByName map[string]string       // full_name -> id
 	events      []domain.TaskEvent
+	runs        []domain.Run
 	usage       []domain.UsageLedgerEntry
 	gates       map[string]*domain.Gate
 	deliveries  map[string]string
@@ -254,6 +255,48 @@ func (m *Memory) ListEvents(_ context.Context, taskID string, limit int) ([]doma
 	for i := len(m.events) - 1; i >= 0 && len(out) < limit; i-- {
 		if m.events[i].TaskID == taskID {
 			out = append(out, m.events[i])
+		}
+	}
+	return out, nil
+}
+
+func (m *Memory) ListRuns(_ context.Context, taskID string) ([]domain.Run, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.Run
+	for _, run := range m.runs {
+		if run.TaskID == taskID {
+			out = append(out, run)
+		}
+	}
+	return out, nil
+}
+
+func (m *Memory) AddRun(run domain.Run) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.runs = append(m.runs, run)
+}
+
+func (m *Memory) ListUsageByTask(_ context.Context, taskID string) ([]domain.UsageLedgerEntry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.UsageLedgerEntry
+	for _, row := range m.usage {
+		if row.TaskID == taskID {
+			out = append(out, row)
+		}
+	}
+	return out, nil
+}
+
+func (m *Memory) ListGatesByTask(_ context.Context, taskID string) ([]domain.Gate, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []domain.Gate
+	for _, g := range m.gates {
+		if g.TaskID == taskID {
+			out = append(out, *cloneGate(g))
 		}
 	}
 	return out, nil

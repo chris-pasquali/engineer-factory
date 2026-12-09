@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/chris-pasquali/engineer-factory/internal/api"
@@ -177,4 +178,61 @@ func TestKillSwitchPersistsInFile(t *testing.T) {
 	if err != nil || len(kills) != 1 {
 		t.Fatalf("%+v %v", kills, err)
 	}
+}
+
+func TestPipelineRequiresBearerAndReadsRecordedState(t *testing.T) {
+	mem := store.NewMemory()
+	srv := api.NewServer(mem, &orchestrator.MemoryStarter{}, "test-token", "whsec")
+	created := createTask(t, srv, "Fix the auth check")
+	if err := mem.UpdateTaskStatus(context.Background(), created.ID, domain.TaskNeedsHuman); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mem.CreateGate(context.Background(), created.ID, "ask_human"); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.AppendEvent(context.Background(), created.ID, "stage", "worker", map[string]any{
+		"stage": "implement", "state": "failed", "model": "qwen2.5-coder:7b", "tier": "T1",
+		"reason": "climbed after a failing test", "output": "implement failed", "cost_usd": 0.02,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	open := httptest.NewRequest(http.MethodGet, "/v1/pipeline", nil)
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, open)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("open pipeline %d", rr.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/tasks/"+created.ID+"/pipeline", nil)
+	req.Header.Set("Authorization", "Bearer test-token")
+	rr = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pipeline %d %s", rr.Code, rr.Body.String())
+	}
+	if !strings.Contains(rr.Body.String(), `"waiting"`) || !strings.Contains(rr.Body.String(), "qwen2.5-coder:7b") {
+		t.Fatalf("body %s", rr.Body.String())
+	}
+	if strings.Contains(rr.Body.String(), `"Merge"`) {
+		t.Fatal("pipeline offered a merge control")
+	}
+}
+
+func createTask(t *testing.T, srv *api.Server, title string) domain.Task {
+	t.Helper()
+	body, _ := json.Marshal(domain.CreateTaskRequest{Title: title, Source: "cli"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/tasks", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer test-token")
+	req.Header.Set("Content-Type", "application/json")
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create %d %s", rr.Code, rr.Body.String())
+	}
+	var created domain.Task
+	if err := json.Unmarshal(rr.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	return created
 }

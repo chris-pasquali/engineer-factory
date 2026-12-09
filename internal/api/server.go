@@ -14,6 +14,7 @@ import (
 	"github.com/chris-pasquali/engineer-factory/internal/notify"
 	"github.com/chris-pasquali/engineer-factory/internal/ops"
 	"github.com/chris-pasquali/engineer-factory/internal/orchestrator"
+	"github.com/chris-pasquali/engineer-factory/internal/pipeline"
 	"github.com/chris-pasquali/engineer-factory/internal/store"
 )
 
@@ -59,6 +60,7 @@ func (s *Server) routes() {
 	s.Mux.Handle("/hooks/github", s.GitHubHandler)
 	s.Mux.HandleFunc("/v1/tasks", s.handleTasks)
 	s.Mux.HandleFunc("/v1/tasks/", s.handleTaskSubroutes)
+	s.Mux.HandleFunc("/v1/pipeline", s.handlePipeline)
 	s.Mux.HandleFunc("/v1/inbox", s.handleInbox)
 	s.Mux.HandleFunc("/v1/gates/", s.handleGates)
 	s.Mux.HandleFunc("/v1/controls/kill", s.handleKill)
@@ -201,9 +203,66 @@ func (s *Server) handleTaskSubroutes(w http.ResponseWriter, r *http.Request) {
 			events = []domain.TaskEvent{}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"events": events})
+	case "pipeline":
+		if r.Method != http.MethodGet {
+			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+			return
+		}
+		view, err := s.projectTask(r.Context(), id)
+		if err != nil {
+			writeStoreErr(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, view)
 	default:
 		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
 	}
+}
+
+func (s *Server) handlePipeline(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	tasks, err := s.Store.ListTasks(r.Context(), 50)
+	if err != nil {
+		http.Error(w, `{"error":"list failed"}`, http.StatusInternalServerError)
+		return
+	}
+	views := make([]pipeline.View, 0, len(tasks))
+	for _, task := range tasks {
+		view, err := s.projectTask(r.Context(), task.ID)
+		if err != nil {
+			http.Error(w, `{"error":"pipeline failed"}`, http.StatusInternalServerError)
+			return
+		}
+		views = append(views, view)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tasks": views})
+}
+
+func (s *Server) projectTask(ctx context.Context, id string) (pipeline.View, error) {
+	task, err := s.Store.GetTask(ctx, id)
+	if err != nil {
+		return pipeline.View{}, err
+	}
+	events, err := s.Store.ListEvents(ctx, id, 200)
+	if err != nil {
+		return pipeline.View{}, err
+	}
+	gates, err := s.Store.ListGatesByTask(ctx, id)
+	if err != nil {
+		return pipeline.View{}, err
+	}
+	runs, err := s.Store.ListRuns(ctx, id)
+	if err != nil {
+		return pipeline.View{}, err
+	}
+	usage, err := s.Store.ListUsageByTask(ctx, id)
+	if err != nil {
+		return pipeline.View{}, err
+	}
+	return pipeline.Project(*task, events, gates, runs, usage), nil
 }
 
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {

@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"time"
 
 	"encoding/json"
 
@@ -31,6 +32,20 @@ type Activities struct {
 	PipeFn       func(ctx context.Context, in verify.Input) (verify.Report, error)
 	FindingFn    func(ctx context.Context, taskID string, body []byte) (string, error)
 	Notifier     *notify.Service
+	StageFn      func(ctx context.Context, note StageNote) error
+}
+
+// StageNote is one pipeline fact the worker already learned while a step ran.
+type StageNote struct {
+	TaskID      string
+	Stage       string
+	State       string
+	Model       string
+	Tier        string
+	Reason      string
+	Output      string
+	DurationSec int
+	CostUSD     float64
 }
 
 type GateRecord struct {
@@ -100,23 +115,40 @@ type PROutput struct {
 
 func (a *Activities) TransitionTask(ctx context.Context, id string, status domain.TaskStatus) error {
 	if a != nil && a.TransitionFn != nil {
-		return a.TransitionFn(ctx, id, status)
+		if err := a.TransitionFn(ctx, id, status); err != nil {
+			return err
+		}
 	}
+	a.noteStatus(ctx, id, status)
 	return nil
 }
 
 func (a *Activities) RecordGate(ctx context.Context, in GateRecord) error {
 	if a != nil && a.GateFn != nil {
-		return a.GateFn(ctx, in)
+		if err := a.GateFn(ctx, in); err != nil {
+			return err
+		}
 	}
+	a.noteGate(ctx, in)
 	return nil
 }
 
 func (a *Activities) Route(ctx context.Context, in router.Request) (router.Decision, error) {
+	var decision router.Decision
+	var err error
 	if a != nil && a.RouteFn != nil {
-		return a.RouteFn(ctx, in)
+		decision, err = a.RouteFn(ctx, in)
+	} else {
+		decision, err = router.Decide(in)
 	}
-	return router.Decide(in)
+	if err == nil {
+		a.note(ctx, StageNote{
+			TaskID: in.TaskID, Stage: "intake", State: "passed",
+			Model: decision.Model, Tier: decision.Tier, Reason: decision.Rationale,
+		})
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "implement", Model: decision.Model, Tier: decision.Tier})
+	}
+	return decision, err
 }
 
 func (a *Activities) NotifyBudget(ctx context.Context, in NotifyInput) (string, error) {
@@ -140,30 +172,52 @@ func (a *Activities) Classify(ctx context.Context, taskID string) (string, error
 }
 
 func (a *Activities) Implement(ctx context.Context, in RunInput) (RunOutput, error) {
+	start := time.Now()
+	var out RunOutput
+	var err error
 	if a != nil && a.ImplementFn != nil {
-		return a.ImplementFn(ctx, in)
+		out, err = a.ImplementFn(ctx, in)
+	} else {
+		_ = ctx
+		switch in.Mode {
+		case "block":
+			err = ErrHeartbeatLost
+		case "fail":
+			out = RunOutput{OK: false, Summary: "implement failed"}
+		case "ask":
+			out = RunOutput{OK: false, NeedsInput: true, Summary: "need a decision"}
+		case "budget":
+			out = RunOutput{OK: false, BudgetExceeded: true, Summary: "hard budget stop"}
+		default:
+			out = RunOutput{OK: true, Summary: "implemented"}
+		}
 	}
-	_ = ctx
-	if in.Mode == "block" {
-		return RunOutput{}, ErrHeartbeatLost
-	}
-	if in.Mode == "fail" {
-		return RunOutput{OK: false, Summary: "implement failed"}, nil
-	}
-	if in.Mode == "ask" {
-		return RunOutput{OK: false, NeedsInput: true, Summary: "need a decision"}, nil
-	}
-	if in.Mode == "budget" {
-		return RunOutput{OK: false, BudgetExceeded: true, Summary: "hard budget stop"}, nil
-	}
-	return RunOutput{OK: true, Summary: "implemented"}, nil
+	a.noteRun(ctx, "implement", in, out, err, start)
+	return out, err
 }
 
 func (a *Activities) VerifyPipeline(ctx context.Context, in verify.Input) (verify.Report, error) {
+	start := time.Now()
+	var rep verify.Report
+	var err error
 	if a != nil && a.PipeFn != nil {
-		return a.PipeFn(ctx, in)
+		rep, err = a.PipeFn(ctx, in)
+	} else {
+		rep = verify.Run(in)
 	}
-	return verify.Run(in), nil
+	state := "passed"
+	reason := rep.Summary
+	if err != nil {
+		state = "failed"
+		reason = err.Error()
+	} else if !rep.OK {
+		state = "failed"
+	}
+	a.note(ctx, StageNote{
+		TaskID: in.TaskID, Stage: "verify", State: state, Reason: reason, Output: rep.Summary,
+		DurationSec: secondsSince(start),
+	})
+	return rep, err
 }
 
 func (a *Activities) RecordFindings(ctx context.Context, taskID string, rep verify.Report) (string, error) {
@@ -188,15 +242,20 @@ func (a *Activities) Verify(ctx context.Context, in RunInput) (RunOutput, error)
 }
 
 func (a *Activities) Fix(ctx context.Context, in RunInput) (RunOutput, error) {
+	start := time.Now()
+	var out RunOutput
+	var err error
 	if a != nil && a.FixFn != nil {
-		return a.FixFn(ctx, in)
+		out, err = a.FixFn(ctx, in)
+	} else {
+		out = RunOutput{OK: true, Summary: "fixer applied"}
 	}
-	return RunOutput{OK: true, Summary: "fixer applied"}, nil
+	a.noteRun(ctx, "fix", in, out, err, start)
+	return out, err
 }
 
 func (a *Activities) Review(ctx context.Context, taskID string) error {
-	_ = ctx
-	_ = taskID
+	a.note(ctx, StageNote{TaskID: taskID, Stage: "review", State: "passed", Output: "Advisory review recorded."})
 	return nil
 }
 
@@ -239,15 +298,21 @@ func (a *Activities) CheckCapacity(ctx context.Context, in CapacityInput) (Capac
 
 func (a *Activities) Escalate(ctx context.Context, in EscalateInput) error {
 	if a != nil && a.EscalateFn != nil {
-		return a.EscalateFn(ctx, in)
+		if err := a.EscalateFn(ctx, in); err != nil {
+			return err
+		}
 	}
+	a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "implement", Reason: in.Reason})
 	return nil
 }
 
 func (a *Activities) RecordPullRequest(ctx context.Context, taskID, url string) error {
 	if a != nil && a.PRFn != nil {
-		return a.PRFn(ctx, taskID, url)
+		if err := a.PRFn(ctx, taskID, url); err != nil {
+			return err
+		}
 	}
+	a.note(ctx, StageNote{TaskID: taskID, Stage: "pr_opened", State: "passed", Output: url})
 	return nil
 }
 
@@ -257,6 +322,85 @@ func (a *Activities) Notify(ctx context.Context, in NotifyInput) error {
 	}
 	a.notice().Dispatch(ctx, notify.Event{TaskID: in.TaskID, Kind: in.Kind, Body: in.Body})
 	return nil
+}
+
+func (a *Activities) note(ctx context.Context, note StageNote) {
+	if a == nil || a.StageFn == nil || note.TaskID == "" || note.Stage == "" {
+		return
+	}
+	_ = a.StageFn(ctx, note)
+}
+
+func (a *Activities) noteRun(ctx context.Context, stage string, in RunInput, out RunOutput, err error, start time.Time) {
+	state := "passed"
+	reason := out.Summary
+	if err != nil {
+		state = "failed"
+		reason = err.Error()
+	} else if !out.OK {
+		state = "failed"
+	}
+	a.note(ctx, StageNote{
+		TaskID: in.TaskID, Stage: stage, State: state, Tier: in.Tier,
+		Reason: reason, Output: out.Summary, DurationSec: secondsSince(start),
+	})
+}
+
+func (a *Activities) noteStatus(ctx context.Context, id string, status domain.TaskStatus) {
+	switch status {
+	case domain.TaskTriaged, domain.TaskQueued:
+		a.note(ctx, StageNote{TaskID: id, Stage: "intake", State: "passed"})
+	case domain.TaskRunning:
+		a.note(ctx, StageNote{TaskID: id, Stage: "implement", State: "running"})
+	case domain.TaskAwaitingReview:
+		a.note(ctx, StageNote{TaskID: id, Stage: "pr_opened", State: "passed"})
+		a.note(ctx, StageNote{TaskID: id, Stage: "waiting", State: "waiting", Reason: "The pull request is open for you to review. You merge it on GitHub."})
+	case domain.TaskNeedsHuman:
+		a.note(ctx, StageNote{TaskID: id, Stage: "waiting", State: "waiting", Reason: "The factory stopped and is waiting on you."})
+	case domain.TaskFailed:
+		a.note(ctx, StageNote{TaskID: id, Stage: "implement", State: "failed", Reason: "The run failed."})
+	case domain.TaskCancelled:
+		a.note(ctx, StageNote{TaskID: id, Stage: "waiting", State: "skipped", Reason: "Cancelled."})
+	case domain.TaskSucceeded:
+		a.note(ctx, StageNote{TaskID: id, Stage: "waiting", State: "passed"})
+	}
+}
+
+func (a *Activities) noteGate(ctx context.Context, in GateRecord) {
+	switch in.Type {
+	case "plan_approval":
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "plan", State: "passed", Output: in.Prompt})
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "plan_approval", State: "waiting", Reason: "Waiting for you to approve the plan.", Output: in.Prompt})
+	case "pr_review":
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "pr_opened", State: "passed"})
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "waiting", State: "waiting", Reason: "The pull request is open for you to review. You merge it on GitHub.", Output: in.Prompt})
+	case "ask_human":
+		reason := in.Prompt
+		if reason == "" {
+			reason = "The factory asked you a question."
+		}
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "waiting", State: "waiting", Reason: reason, Output: in.Prompt})
+	case "budget":
+		reason := in.Prompt
+		if reason == "" {
+			reason = "Spend is over the cap. Approve more, or stop the task."
+		}
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "waiting", State: "waiting", Reason: reason, Output: in.Prompt})
+	case "outcome_review":
+		reason := in.Prompt
+		if reason == "" {
+			reason = "The factory stopped and is waiting on you."
+		}
+		a.note(ctx, StageNote{TaskID: in.TaskID, Stage: "waiting", State: "waiting", Reason: reason, Output: in.Prompt})
+	}
+}
+
+func secondsSince(start time.Time) int {
+	sec := int(time.Since(start).Round(time.Second).Seconds())
+	if sec < 0 {
+		return 0
+	}
+	return sec
 }
 
 func (a *Activities) notice() *notify.Service {

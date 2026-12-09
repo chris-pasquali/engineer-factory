@@ -50,6 +50,12 @@ func main() {
 		PRFn: func(ctx context.Context, taskID, url string) error {
 			return st.SetPullRequest(ctx, taskID, url)
 		},
+		StageFn: func(ctx context.Context, note orchestrator.StageNote) error {
+			return st.AppendEvent(ctx, note.TaskID, "stage", "worker", map[string]any{
+				"stage": note.Stage, "state": note.State, "model": note.Model, "tier": note.Tier,
+				"reason": note.Reason, "output": note.Output, "duration_sec": note.DurationSec, "cost_usd": note.CostUSD,
+			})
+		},
 		Host:     host,
 		Notifier: notifierFromEnv(),
 	}

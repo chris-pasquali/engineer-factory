@@ -43,6 +43,8 @@ type Run struct {
 	ID            string    `json:"id"`
 	TaskID        string    `json:"task_id"`
 	Role          string    `json:"role"`
+	ProfileRev    string    `json:"profile_rev,omitempty"`
+	Tier          string    `json:"tier,omitempty"`
 	Status        string    `json:"status"`
 	Adapter       string    `json:"adapter"`
 	CostEstimated float64   `json:"cost_estimated"`

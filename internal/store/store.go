@@ -294,6 +294,65 @@ func (s *Store) ListEvents(ctx context.Context, taskID string, limit int) ([]dom
 	return out, rows.Err()
 }
 
+func (s *Store) ListRuns(ctx context.Context, taskID string) ([]domain.Run, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, task_id, role, COALESCE(profile_rev,''), COALESCE(tier,''), status,
+			cost_estimated, branch, COALESCE(adapter,''), created_at, updated_at
+		FROM run WHERE task_id=$1 ORDER BY created_at`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.Run
+	for rows.Next() {
+		var run domain.Run
+		if err := rows.Scan(&run.ID, &run.TaskID, &run.Role, &run.ProfileRev, &run.Tier, &run.Status,
+			&run.CostEstimated, &run.Branch, &run.Adapter, &run.CreatedAt, &run.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, run)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListUsageByTask(ctx context.Context, taskID string) ([]domain.UsageLedgerEntry, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, task_id, run_id, model, input_tokens, output_tokens, cost_usd, cost_source, price_book_rev, created_at
+		FROM usage_ledger WHERE task_id=$1 ORDER BY created_at`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.UsageLedgerEntry
+	for rows.Next() {
+		var e domain.UsageLedgerEntry
+		if err := rows.Scan(&e.ID, &e.TaskID, &e.RunID, &e.Model, &e.InputTokens, &e.OutputTokens, &e.CostUSD, &e.CostSource, &e.PriceBookRev, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListGatesByTask(ctx context.Context, taskID string) ([]domain.Gate, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, task_id, type, status, decision, comment, decided_by, created_at, updated_at
+		FROM gate WHERE task_id=$1 ORDER BY created_at`, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.Gate
+	for rows.Next() {
+		var g domain.Gate
+		if err := rows.Scan(&g.ID, &g.TaskID, &g.Type, &g.Status, &g.Decision, &g.Comment, &g.DecidedBy, &g.CreatedAt, &g.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, g)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) InsertUsage(ctx context.Context, e domain.UsageLedgerEntry) error {
 	if e.ID == "" {
 		e.ID = uuid.NewString()
