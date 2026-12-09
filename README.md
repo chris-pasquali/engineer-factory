@@ -141,7 +141,7 @@ Before a pull request, the workflow runs setup, build, lint, typecheck, test, di
 
 Blocking policy: a secret, or a critical OSV/Trivy finding, stops the pull request. A Semgrep high finding gets one fixer round, then the PR opens flagged. Code-host CI red gets two fixer rounds, then `needs_human`. `factory repo init` drafts `factory.yaml` with classification `confidential` and does not call GitHub. The sandbox image prefers `.devcontainer` when that file is present.
 
-Scanner binaries and Docker are not required. The pipeline pattern-matches the diff. A live gitleaks/Semgrep/OSV/Trivy run and a GitHub check-run subscription were **not** executed.
+`make sandbox` installs Semgrep, gitleaks, OSV-Scanner, and Trivy into `factory-sandbox:dev`. The pipeline still pattern-matches the diff and does not execute those binaries. A live scanner run and a GitHub check-run subscription were **not** executed.
 
 ## M7 — notifications
 
@@ -179,6 +179,8 @@ make spike   # SPIKE_MODE=mock by default
 
 | Target | Purpose |
 |---|---|
+| `make bootstrap` | Copy `.env.example`, check Docker, print the three required secrets |
+| `make sandbox` | Sandbox image with the four scanner binaries |
 | `make up` / `down` | Compose stack |
 | `make spike` | M0 fixture |
 | `make test` / `lint` | Go + MCP |

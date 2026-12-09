@@ -14,6 +14,12 @@ RUN if [ "$CLAUDE_CODE" = "1" ]; then \
       npm install -g @anthropic-ai/claude-code || true; \
     fi
 
+# Semgrep, gitleaks, OSV-Scanner, and Trivy. Set INSTALL_SCANNERS=0 to skip the download.
+ARG INSTALL_SCANNERS=1
+COPY deploy/sandbox/install-scanners.sh /tmp/install-scanners.sh
+RUN if [ "$INSTALL_SCANNERS" = "1" ]; then bash /tmp/install-scanners.sh; fi \
+    && rm -f /tmp/install-scanners.sh
+
 WORKDIR /workspace
 # Non-root user for sandbox runs
 RUN useradd -m -u 10001 factory && chown -R factory:factory /workspace
