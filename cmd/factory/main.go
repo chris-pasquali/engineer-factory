@@ -26,6 +26,7 @@ func main() {
 	taskCmd.AddCommand(taskCreateCmd(), taskStatusCmd(), taskListCmd(), taskCancelCmd(), taskInboxCmd())
 	root.AddCommand(taskCmd)
 	root.AddCommand(killCmd())
+	root.AddCommand(setupCmd())
 
 	if err := root.Execute(); err != nil {
 		os.Exit(1)

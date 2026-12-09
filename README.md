@@ -179,6 +179,7 @@ make spike   # SPIKE_MODE=mock by default
 
 | Target | Purpose |
 |---|---|
+| `make setup` | Prompt for secrets and write `.env` without printing them |
 | `make bootstrap` | Copy `.env.example`, check Docker, print the three required secrets |
 | `make sandbox` | Sandbox image with the four scanner binaries |
 | `make up` / `down` | Compose stack |
