@@ -17,7 +17,7 @@ function sources(dir: string): string[] {
 
 test("navigation stays on the operator pages", () => {
   const hrefs = navItems.map((item) => item.href);
-  assert.deepEqual(hrefs, ["/", "/tasks", "/inbox", "/usage", "/providers", "/routing", "/workflows", "/login"]);
+  assert.deepEqual(hrefs, ["/", "/tasks", "/pipeline", "/inbox", "/usage", "/providers", "/routing", "/workflows", "/login"]);
   assert.ok(navItems.some((item) => item.label === "Approvals"));
   assert.ok(navItems.some((item) => item.label === "Needs you"));
 });

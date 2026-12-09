@@ -35,6 +35,14 @@ export function storedToken(): string {
   return sessionStorage.getItem("factory_token") ?? "";
 }
 
+export async function getAuthed(
+  path: string,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
+  return fetchImpl(proxyPath(path), { headers: authHeader(token) });
+}
+
 export async function postAuthed(
   path: string,
   token: string,
