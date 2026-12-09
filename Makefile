@@ -1,8 +1,14 @@
 SHELL := /bin/bash
-.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test acceptance exit-bar kill-all backup
+.PHONY: up down logs migrate spike test lint build run-api run-worker tidy ci help mcp-install mcp-build mcp-test acceptance exit-bar kill-all backup bootstrap sandbox
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?##' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-16s %s\n", $$1, $$2}'
+
+bootstrap: ## Copy .env.example, check Docker, print the three required secrets
+	bash scripts/bootstrap.sh
+
+sandbox: ## Build the sandbox image with Semgrep, gitleaks, OSV-Scanner, and Trivy
+	docker build -f deploy/sandbox/Dockerfile -t $${FACTORY_SANDBOX_IMAGE:-factory-sandbox:dev} .
 
 up: ## Start Compose stack (Postgres, MinIO, LiteLLM, Temporal)
 	docker compose up -d postgres minio minio-init litellm temporal temporal-ui
